@@ -32,12 +32,13 @@ describe("POST /account/deletion", () => {
     it("answers 401 once the account is being deleted, since its sessions no longer count", async () => {
         //CREATE
         const ana = await createUser("ana@example.com", "Europe/Zagreb");
+        const cookie = await cookieFor(ana);
         await deleteAccount(ana.id);
 
         //TEST
         const response = await request(app)
             .post("/account/deletion")
-            .set("Cookie", await cookieFor(ana));
+            .set("Cookie", cookie);
 
         expect(response.status).toBe(401);
     });

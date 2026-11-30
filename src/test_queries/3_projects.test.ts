@@ -11,6 +11,7 @@ import {
     createSubtask,
     deleteProjectNow,
     renameProject,
+    deleteAccount,
 } from "../queries.js";
 
 
@@ -49,6 +50,15 @@ describe("projects", () => {
         await expect(createProject("   ", lead.id)).rejects.toMatchObject({
             code: "23514",
         });
+    });
+
+    it("refuses a project from an account being deleted", async () => {
+        //CREATE
+        const lead = await createUser("lead@example.com", "Europe/Zagreb");
+        await deleteAccount(lead.id);
+
+        //TEST
+        await expect(createProject("Website", lead.id)).rejects.toMatchObject({ code: "account-being-deleted" });
     });
 
     it("schedules a deleted project thirty days out", async () => {

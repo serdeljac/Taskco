@@ -277,3 +277,21 @@ describe("GET /routines/:routineId/streak", () => {
         expect(response.status).toBe(401);
     });
 });
+
+describe("POST /routines, the days", () => {
+    it.each([
+        ["more than seven", [1, 2, 3, 4, 5, 6, 7, 1]],
+        ["the same one twice", [1, 1]],
+    ])("refuses %s", async (_what, weekdays) => {
+        //CREATE
+        const ana = await createUser("ana@example.com", "Europe/Zagreb");
+
+        //TEST
+        const response = await request(app)
+            .post("/routines")
+            .set("Cookie", await cookieFor(ana))
+            .send({ name: "Stretch", weekdays });
+
+        expect(response.status).toBe(400);
+    });
+});

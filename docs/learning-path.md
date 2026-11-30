@@ -126,6 +126,11 @@ Stjepan types, runs and commits it.
 *Changed 2026-11-19, by Stjepan:* Claude edits the `.md` docs itself, which replaces the last
 sentence of the 2026-11-08 change above. Stjepan still runs every git command.
 
+*Changed 2026-11-30, by Stjepan:* "go ahead and make the changes yourself. I need to finish this
+entire project quickly, but tell me in simple terms, what you are changing/adding". Claude writes the
+code and the tests into the files, test-first, and says in simple terms what changed. Commits stay
+Stjepan's.
+
 ### Rules
 
 - **Nothing is built without explicit confirmation first.**

@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { pool } from "../db.js";
 import { createHash } from "node:crypto";
+import { waitForLocks, whileHolding } from "../testing/locks.js";
 import {
     createUser,
     registerUser,
@@ -232,5 +233,32 @@ describe("sessions", () => {
         const left = await pool.query("select token_hash from sessions");
         expect(left.rows).toHaveLength(1);
         expect(await findSessionUser(live)).toBe(registered.id);
+    });
+
+    it("gives no session to a login that overlaps the account's deletion", async () => {
+        //CREATE
+        const ana = await registerAna();
+        const project = await createProject("Website", ana.id);
+
+        //Holding Ana's project stops deleteAccount halfway, while a login still reads the account as open
+        await whileHolding("projects", project.id, async (release) => {
+            const deleting = deleteAccount(ana.id);
+            await waitForLocks(1);
+
+            const loggingIn = logIn({ email: "ana@example.com", password: "correct horse battery" }).then(
+                () => "logged in",
+                (error: { code?: string }) => error.code
+            );
+            await Promise.race([loggingIn, waitForLocks(2)]);
+
+            await release();
+            await deleting;
+
+            //TEST
+            expect(await loggingIn).toBe("account-being-deleted");
+
+            const sessions = await pool.query("select token_hash from sessions");
+            expect(sessions.rows).toHaveLength(0);
+        });
     });
 });

@@ -272,6 +272,20 @@ describe("PUT /tasks/:taskId/due-date", () => {
         expect((await reread(project, ana))?.due_date).toBe("2026-11-20");
     });
 
+    it("refuses the year 0000, which Postgres has no day for", async () => {
+        //CREATE
+        const { ana, task } = await website();
+
+        //TEST
+        const response = await request(app)
+            .put(`/tasks/${task.id}/due-date`)
+            .set("Cookie", await cookieFor(ana))
+            .send({ dueDate: "0000-01-01" });
+
+        expect(response.status).toBe(400);
+        expect(response.body.code).toBe("invalid-body");
+    });
+
     it("says how many subtask dates it cleared", async () => {
         //CREATE
         const { ana, task } = await website();

@@ -198,6 +198,21 @@ export async function deleteAccount(userId: string): Promise<{ scheduledFor: Dat
         // Every session ends now. Logging in again reopens the account, and must not bring an old session back with it
         await client.query(`delete from sessions where user_id = $1`, [userId]);
 
+        // Waits for any transfer of these projects to finish. The update below then reads who leads them now, so a
+        // project handed over a moment ago is not deleted with its old Lead's account
+        await client.query(
+            `select id from projects
+            where id in (
+                select project_id from memberships
+                where user_id = $1
+                and role = 'lead'
+                and ended_at is null
+            )
+            order by id
+            for update`,
+            [userId]
+        );
+
         await client.query(
             `update projects
             set deletion_scheduled_at = now() + interval '30 days'
@@ -301,11 +316,21 @@ function hashToken(token: string): string {
 export async function createSession(userId: string): Promise<string> {
     const token = randomBytes(32).toString("base64url");
 
-    await pool.query(
+    // The lock waits for a deletion of this account to finish. Without it, a login that began just before would leave a
+    // session the deletion never saw, and reopening the account later would bring that session back
+    const created = await pool.query(
         `insert into sessions (token_hash, user_id, expires_at)
-        values ($1, $2, now() + interval '30 days')`,
+        select $1, id, now() + interval '30 days'
+        from users
+        where id = $2
+        and deletion_scheduled_at is null
+        for share`,
         [hashToken(token), userId]
     );
+
+    if (created.rowCount === 0) {
+        throw new Refused("account-being-deleted", "createSession: account not found, or being deleted");
+    }
 
     return token;
 }
@@ -436,6 +461,10 @@ export async function transferLeadership(transfer: {
     try {
         await client.query("begin");
 
+        // Waits for a deletion of the new Lead's account to finish, so what is read below is how it ended. First, while
+        // this transfer holds nothing: one that waited here holding a project could deadlock with a deletion wanting it
+        await client.query(`select 1 from users where id = $1 for share`, [transfer.toUserId]);
+
         await refuseIfProjectIsBeingDeleted(client, transfer.projectId);
 
         const current = await client.query<{ id: string; user_id: string }>(
@@ -537,6 +566,19 @@ export async function createProject(name: string, userId: string): Promise<Proje
 
     try {
         await client.query("begin");
+
+        // Waits for a deletion of this account to finish, and makes one that starts now wait for this project
+        const account = await client.query<{ leaving: boolean }>(
+            `select deletion_scheduled_at is not null as leaving
+            from users
+            where id = $1
+            for share`,
+            [userId]
+        );
+
+        if (account.rows[0]?.leaving) {
+            throw new Refused("account-being-deleted", "createProject: the account is being deleted");
+        }
 
         const { rows } = await client.query<Project>(
             `insert into projects (name)

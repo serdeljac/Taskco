@@ -107,4 +107,18 @@ describe("errors", () => {
         expect(response.status).toBe(500);
         expect(response.body).toEqual({ error: "Something went wrong", code: "server-error" });
     });
+
+    //Postgres cannot store the character \u0000 in text. The first two need no login
+    it.each([
+        ["/sessions", { email: "a\u0000", password: "long enough" }],
+        ["/users", { email: "ana@example.com", password: "long enough", timezone: "a\u0000" }],
+        ["/projects", { name: "Web\u0000site" }],
+        ["/projects", { name: { deeper: ["Web\u0000site"] } }],
+    ])("answers a NUL character sent to %s with 400, not 500", async (path, body) => {
+        //TEST
+        const response = await request(app).post(path).send(body);
+
+        expect(response.status).toBe(400);
+        expect(response.body).toEqual({ error: "The request body is not valid JSON", code: "invalid-json" });
+    });
 });

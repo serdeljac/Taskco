@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { pool } from "../db.js";
+import { waitForLocks, whileHolding } from "../testing/locks.js";
 import {
     createUser,
     createProject,
@@ -458,6 +459,62 @@ describe("memberships", () => {
             { user_id: lead.id, role: "lead" },
             { user_id: ana.id, role: "associate" },
         ]);
+    });
+
+    it("makes a transfer wait for the new Lead's account deletion, and refuses it", async () => {
+        //CREATE
+        const ana = await createUser("ana@example.com", "Europe/Zagreb");
+        const ben = await createUser("ben@example.com", "Europe/Zagreb");
+        const bens = await createProject("Garden", ben.id);
+        const anas = await createProject("Website", ana.id);
+        await addMember({ projectId: anas.id, userId: ben.id, role: "associate" });
+
+        //Holding Ben's own project stops deleteAccount halfway, after it has marked the account
+        await whileHolding("projects", bens.id, async (release) => {
+            const deleting = deleteAccount(ben.id);
+            await waitForLocks(1);
+
+            const transferring = transferLeadership({ projectId: anas.id, toUserId: ben.id, outgoing: "stay" }).then(
+                () => "transferred",
+                (error: { code?: string }) => error.code
+            );
+            await Promise.race([transferring, waitForLocks(2)]);
+
+            await release();
+            await deleting;
+
+            //TEST
+            expect(await transferring).toBe("new-lead-not-a-member");
+            expect(await listProjectsForUser(ana.id)).toMatchObject([{ id: anas.id, role: "lead" }]);
+        });
+    });
+
+    it("leaves a project alone that was handed over while its old Lead's account was being deleted", async () => {
+        //CREATE
+        const ana = await createUser("ana@example.com", "Europe/Zagreb");
+        const ben = await createUser("ben@example.com", "Europe/Zagreb");
+        const project = await createProject("Website", ana.id);
+        await addMember({ projectId: project.id, userId: ben.id, role: "associate" });
+        const membership = await pool.query<{ id: string }>(
+            "select id from memberships where project_id = $1 and user_id = $2",
+            [project.id, ben.id]
+        );
+
+        //Holding Ben's membership stops the transfer halfway, so Ana's deletion arrives while it is under way
+        await whileHolding("memberships", membership.rows[0]!.id, async (release) => {
+            const transferring = transferLeadership({ projectId: project.id, toUserId: ben.id, outgoing: "stay" });
+            await waitForLocks(1);
+            const deleting = deleteAccount(ana.id);
+            await waitForLocks(2);
+
+            await release();
+            await transferring;
+            await deleting;
+        });
+
+        //TEST
+        expect(await listProjectsForUser(ben.id)).toMatchObject([{ role: "lead", deletion_scheduled_at: null }]);
+        expect(await listMembers({ projectId: project.id, userId: ben.id })).toMatchObject([{ user_id: ben.id }]);
     });
 
     it("gives each project the asker's role", async () => {

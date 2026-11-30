@@ -94,7 +94,15 @@ app.use((req, res, next) => {
     next();
 });
 
-app.use(express.json());
+//Postgres cannot store the character \u0000 in text, so a body holding one anywhere is refused as it is read
+function refuseNul(_key: string, value: unknown): unknown {
+    if (typeof value === "string" && value.includes("\u0000")) {
+        throw new SyntaxError("The body holds a NUL character");
+    }
+    return value;
+}
+
+app.use(express.json({ reviver: refuseNul }));
 
 /***********************************
     LOGGING IN
@@ -423,9 +431,12 @@ app.get("/projects/:projectId/tasks", requireMember, async (req, res) => {
     res.json({ tasks });
 });
 
+//A calendar day Postgres can hold: its calendar has no year 0000
+const day = z.iso.date().refine((date) => !date.startsWith("0000"), { message: "There is no year 0000" });
+
 const newTask = z.strictObject({
     title: z.string().trim().min(1),
-    dueDate: z.iso.date().optional(),
+    dueDate: day.optional(),
 });
 
 app.post("/projects/:projectId/tasks", requireLead, async (req, res) => {
@@ -514,7 +525,7 @@ app.put("/tasks/:taskId/title", requireLead, async (req, res) => {
 
 //A calendar day, or null for "TBD"
 const dueDate = z.strictObject({
-    dueDate: z.iso.date().nullable(),
+    dueDate: day.nullable(),
 });
 
 //Moving a date earlier clears the subtask dates now past it, in the same transaction; the answer says how many
@@ -533,7 +544,7 @@ app.put("/tasks/:taskId/due-date", requireLead, async (req, res) => {
 //Before a task's date moves: how many subtask dates the new one would clear, so the Lead can be asked first. The date
 //comes in the query, since a GET has no body; a refused one answers invalid-body all the same
 const dueDateClears = z.object({
-    dueDate: z.iso.date(),
+    dueDate: day,
 });
 
 app.get("/tasks/:taskId/due-date-clears", requireLead, async (req, res) => {
@@ -740,7 +751,11 @@ app.get("/routines", async (req, res) => {
 
 const newRoutine = z.strictObject({
     name: z.string().trim().min(1),
-    weekdays: z.array(z.number().int().min(1).max(7)).min(1),
+    weekdays: z
+        .array(z.number().int().min(1).max(7))
+        .min(1)
+        .max(7)
+        .refine((days) => new Set(days).size === days.length, { message: "Name each day once" }),
 });
 
 app.post("/routines", async (req, res) => {

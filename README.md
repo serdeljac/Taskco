@@ -11,7 +11,7 @@ A multi-user task manager for people who share projects. Each project has one Le
 | Front end | React 19, TypeScript, React Router 8 (data mode), dnd-kit, Sass modules, Vite |
 | API | Node.js, Express 5, TypeScript, Zod, `pg` with raw SQL |
 | Database | PostgreSQL 18 in Docker Compose: 9 tables, 23 migrations |
-| Tests | Vitest, Supertest, React Testing Library: 671 tests |
+| Tests | Vitest, Supertest, React Testing Library: 682 tests |
 
 The API has 44 endpoints.
 
@@ -59,7 +59,7 @@ npm test
 npm run typecheck
 ```
 
-Run both commands in the root and again in `web/`. The root has 464 tests, which run against a real PostgreSQL and refuse any database whose name does not end in `_test`. `web/` has 207 component and unit tests, which need no database.
+Run both commands in the root and again in `web/`. The root has 475 tests, which run against a real PostgreSQL and refuse any database whose name does not end in `_test`. `web/` has 207 component and unit tests, which need no database.
 
 ## How AI was used
 

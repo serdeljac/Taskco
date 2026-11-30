@@ -33,6 +33,19 @@ belonging to no project.
 Built primarily as a vehicle for learning how to plan software, so the reasoning behind each
 decision is a deliverable alongside the code.
 
+### A free SaaS first
+
+Decided 2026-11-30, by Stjepan: "Free SaaS first". Taskco is to be a service that strangers sign up
+to, run for them, and free. A web app is the kind of software; SaaS is the way of providing it.
+Accounts and data kept apart are built. What it still needs is in `open-items.md`: the limits, hosting
+and backups, the four features of section 17, and the rows under "A free SaaS".
+
+*Not chosen now — paid, per person:* a payment provider, plans and limits, against the non-goal below.
+It can be added later without reworking what is there.
+
+*Not chosen now — paid, per company:* workspaces that own projects, above everything here. It changes
+the data the most, and costs more to add once there are real users.
+
 ### Non-goals
 
 Decided against, not deferred. Listed here so they are not relitigated later by someone reading the
