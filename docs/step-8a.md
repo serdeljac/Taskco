@@ -15,6 +15,18 @@ copy of `.env.test` it needed:
 
 The preparation's rehearsal, in containers, covers the rest. The traps are at the end.
 
+**Reviewed 2026-11-25, before any piece was built**, in
+[`pre-deployment-review.md`](./pre-deployment-review.md). The pieces below are unchanged until
+Stjepan decides what it raised for them:
+
+- **P11 to P13, the limits:** count a login attempt before hashing; a third count, by visitor
+  alone; and an IPv6 address counted by its first 64 bits — *all three decided 2026-11-26, and
+  written into P11 and P12 below*. Still to decide: a timer that clears old counts, and two codes
+  rather than `too-many-attempts` with two sentences, which choice 10 below gives it.
+- **Small enough to join 8a:** registering with the old zone names Chrome gives
+  (`browser-offers-zones-postgres-lacks`, which blocks people in India, Ukraine and Vietnam), and
+  seven one-line open items — the review's section 4 lists them.
+
 ---
 
 ## What it must do
@@ -80,8 +92,9 @@ All in design section 17, by name:
 5. **The limits are one small module, `src/limits.ts`.** Each count is a `Map`, and the clock is
    passed in, so its tests fix the time, as `streak.test.ts` does. Every count is cleared before
    every test, in `src/testing/setup.ts`.
-6. **A successful login clears only the visitor-and-email count.** The email-alone count goes on,
-   so the owner logging in does not wipe a wider attack's progress.
+6. **A successful login clears only the visitor-and-email count**, and, *since 2026-11-26*, takes
+   back the one it added to each of the other two counts as it arrived. Those two go on, so the
+   owner logging in does not wipe a wider attack's progress.
 7. **The account limit counts every registration that passes the body check**, created or refused
    as "email taken". Counting only successes would let anyone ask, five hundred times, which
    emails have accounts.
@@ -221,28 +234,46 @@ Closes `purge-runs-only-by-hand` once it runs hosted.
 ### The limits
 
 **P11 — the limits module.** `src/limits.ts`: a count kept per key, with a window and a lock,
-reading the time from a clock it is given. Tests with a fixed clock, as `streak.test.ts` has:
-- eight failures lock the key, and the ninth is refused;
+reading the time from a clock it is given. An attempt is counted as it arrives, and a success can
+take its own back (*changed 2026-11-26*, design §17). Tests with a fixed clock, as `streak.test.ts`
+has:
+- eight attempts lock the key, and the ninth is refused, though none has been answered yet;
+- taking back one attempt leaves the others counted;
 - the lock lasts fifteen minutes, then the key starts from zero;
 - clearing a key resets it;
 - one key's failures do not touch another's;
-- fifty for the email alone within an hour, then fifteen minutes.
+- fifty for the email alone within an hour, then fifteen minutes;
+- fifty for the visitor alone within an hour, across any number of emails, then fifteen minutes
+  (*added 2026-11-26*, design §17).
+
+A visitor is named by one function the four counts share (*added 2026-11-26*, design §17): an IPv4
+address whole, an IPv6 address by its first 64 bits, and `::ffff:` taken off an IPv4 address written
+in IPv6's form. Its tests:
+- two IPv6 addresses with the same first half are one visitor;
+- two whose first halves differ are two;
+- `::ffff:93.184.216.34` and `93.184.216.34` are one visitor;
+- an IPv6 address written short, with `::`, is the same visitor as the same address written out.
 
 Plus the five-per-hour count for new accounts. `src/testing/setup.ts` clears every count before
 every test.
 
-**P12 — the login limit.** `POST /sessions` asks both counts before `logIn`.
+**P12 — the login limit.** `POST /sessions` asks all three counts before `logIn`: visitor and
+email, email alone, and visitor alone, the third *added 2026-11-26*.
 - Refused: 429, `too-many-attempts`, with `Retry-After` in seconds.
-- A failure adds to both counts. A success clears the visitor-and-email count.
+- Every login adds to all three counts as it arrives, before its password is hashed. A success
+  then clears the visitor-and-email count, and takes back its own one from the other two.
+  *Changed 2026-11-26, by Stjepan:* first written as "a failure adds to both counts", which let
+  guesses sent at once all through — `login-limit-counts-after-the-hash`.
 - The login page shows the words, and its test shows them.
 
 HTTP tests:
+- nine wrong passwords sent at once: eight answer 401, and one 429;
 - eight wrong passwords, then the right one: 429, and no cookie;
 - an email with no account is locked the same way;
 - a success after seven failures clears them.
 
-The fifty-per-email count is tested on the module, not over HTTP: Supertest is always the same
-visitor, and fifty hashes are two seconds. Closes `login-not-rate-limited`.
+The two counts of fifty are tested on the module, not over HTTP: fifty hashes are two seconds, and
+Supertest is always the same visitor. Closes `login-not-rate-limited`.
 
 **P13 — the account limit.** `POST /users` asks the count after the body check, and adds to it
 before `registerUser`. The sixth within the hour is 429. The register page shows its words. Tests

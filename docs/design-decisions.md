@@ -1561,6 +1561,9 @@ The image runs as its `node` user, not as root, with `node dist/server.js`.
 
 - **Node is pinned to `node:24.15.0-trixie-slim`.** A dependency of `jsdom` asks for Node 24.15,
   and `trixie` is the Debian release the Postgres image uses. This machine moves to 24.15 as well.
+  *Noted 2026-11-25, by the [pre-deployment review](./pre-deployment-review.md):* this machine runs
+  24.22.3, past 24.15, so the pinned image is older than the Node every test runs on —
+  `image-node-older-than-this-machine`, for Stjepan's decision.
 - **`package.json` gains `build` and `start`**, so the same commands work outside a container.
 - **A `.dockerignore` keeps out** every `node_modules` and `dist`, the `.env` files, `.git` and
   `docs`.
@@ -1601,6 +1604,10 @@ A GitHub Actions workflow, in `.github/workflows/`, runs on every push to **any 
 *Accepted cost:* GitHub holds a key that can log in to the server. It is a separate `deploy` user's
 key, kept in the repository's secrets, and that user can do nothing but run Compose in Taskco's
 folder. The server's `.env`, with the production passwords, never goes to GitHub.
+*Noted 2026-11-25, by the [pre-deployment review](./pre-deployment-review.md):* "nothing but run
+Compose" holds only if the server makes it so. Running Compose takes the Docker socket, which is as
+good as root, so the key does only that when `authorized_keys` ties it to one deploy script —
+`deploy-key-is-as-good-as-root`, for 8c.
 
 *Rejected — building on the server by hand:* the preparation's recommendation, and what Stjepan
 ruled out.
@@ -1658,6 +1665,15 @@ set today. A future password change gets the same check.
 - After the fifteen minutes, the count starts again from zero.
 - A successful login clears the count.
 
+*Decided 2026-11-26, by Stjepan, after the [pre-deployment review](./pre-deployment-review.md):*
+**a login counts as it arrives**, before its password is checked. Counted only once a password was
+found wrong, 40 ms later, a hundred logins sent at once would all find the count at zero, and all be
+checked. So every login adds one as it arrives, and the ninth is refused while the first eight are
+still being checked. A right password then clears the visitor-and-email count, and takes back the
+one it added to the email-alone count, so the owner's own logins never count towards fifty.
+*Rejected — counting after the check:* the plan as first written; a script sending its guesses all
+at once would go around the lock. `login-limit-counts-after-the-hash`.
+
 **Two counts**, decided by Stjepan the same day, as recommended:
 
 - **By visitor and email together:** the eight-in-fifteen-minutes limit above. One connection
@@ -1673,8 +1689,39 @@ will.
 
 *Rejected — visitor and email alone:* an attacker with many connections gets eight tries from each.
 
-**Hand-written**, decided by Stjepan the same day, as recommended. The two counts are kept in the
-server's memory, in a `Map` each, and cleared as their windows pass, as passwords and cookies were
+*Noted 2026-11-25, by the [pre-deployment review](./pre-deployment-review.md):* the preparation
+also counted failed logins by visitor alone, and neither count above takes its place: one password
+tried against many emails is one try per email, and reaches neither. Nothing here rejects it —
+`login-limit-misses-one-password-many-emails`, for Stjepan's decision. The same review found three
+more things P11 and P12 should settle before they are built: `login-limit-counts-after-the-hash`,
+`ipv6-visitor-is-many-addresses` and `limit-counts-never-swept`.
+
+**A third count, by the visitor alone**, decided 2026-11-26, by Stjepan, after the review: fifty
+logins with a wrong password from one visitor within an hour lock that visitor for fifteen minutes,
+whichever emails they tried. Like the other two, a login counts as it arrives, and a right password
+takes its own one back. A locked visitor gets the same 429 and `too-many-attempts`. So a list of
+leaked email-and-password pairs, tried once each from one address, stops at fifty.
+
+*Accepted cost:* people behind one address — an office, a phone network — share this count. Fifty
+wrong passwords in an hour from one place is far more than people mistyping.
+
+*Rejected — no third count:* the gap the review found, `login-limit-misses-one-password-many-emails`.
+
+**What counts as one visitor**, decided 2026-11-26, by Stjepan, after the review. An IPv4 address
+counts whole. An IPv6 address counts by its first half, its first 64 bits: a home connection is
+given a block of IPv6 addresses whose first half is fixed, and its devices choose the second half
+freely. Counted whole, each new second half would start from zero, and no limit would hold. An IPv4
+address written in IPv6's form, `::ffff:93.184.216.34`, counts as `93.184.216.34`. It holds for all
+four counts: the three for logins and the one for new accounts.
+
+*Accepted cost:* everyone in one IPv6 home shares a count, as everyone in one IPv4 home already
+does.
+
+*Rejected — no IPv6 record for the domain:* the counts would need no change, and would break
+quietly the day the record is added. `ipv6-visitor-is-many-addresses`.
+
+**Hand-written**, decided by Stjepan the same day, as recommended. The two counts — three since
+2026-11-26 — are kept in the server's memory, in a `Map` each, and cleared as their windows pass, as passwords and cookies were
 done without a package. A restart, every deploy included, forgets them. With one server process,
 that is harmless.
 

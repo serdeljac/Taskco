@@ -39,10 +39,12 @@ checked in a browser on 2026-11-20, and merged into `main` the same day. Slice 7
 page, handing over what the person leads, and deleting the account — is **built**, on branch
 `step-7g`, 2026-11-20, in two pieces; Stjepan typed both, and every flow was checked in a browser
 the same day. With it, step 7 is done: every flow the design has an endpoint for has a screen.
-7g was merged into `main` the same day, and `main` pushed to GitHub. **Next:** deployment —
-choosing a host, Docker part 2, the purge on a schedule — as step 8 below, prepared before its first
-line, as steps 5 and 7 were. A doc pass on 2026-11-20 found what the code still assumes about this
-machine; [`open-items.md`](./open-items.md), under Deployment.
+7g was merged into `main` the same day, and `main` pushed to GitHub. A doc pass on 2026-11-20 found
+what the code still assumes about this machine; [`open-items.md`](./open-items.md), under
+Deployment. **Then step 8, deployment**, below: prepared on 2026-11-20, its questions decided by
+2026-11-21, and slice 8a specified on 2026-11-21 in [`step-8a.md`](./step-8a.md). **A review on
+2026-11-25**, before 8a's first line, is in [`pre-deployment-review.md`](./pre-deployment-review.md):
+it changes 8a's limits, and waits for Stjepan's decisions. 8a is not built.
 
 **Alongside step 7: Docker, part 1** — Postgres in a container — is **built**, on branch
 `step-docker`, 2026-11-12 to 2026-11-14, as specified in [`step-docker.md`](./step-docker.md).
@@ -540,6 +542,13 @@ among them the health check in `app.ts` rather than on the outer server. Five tr
 throwaway copy first; the worst, counts that outlive a test, is why every limit is cleared before
 each test.
 
+**Reviewed 2026-11-25, before 8a is built**, in
+[`pre-deployment-review.md`](./pre-deployment-review.md), at Stjepan's request: every doc and file
+read for what deployment would meet. Nineteen items. The largest: Chrome names some zones by old
+names Postgres refuses, so people in India, Ukraine and Vietnam cannot register. Five change 8a's
+limits before they are built, and nine are for the server, in 8b to 8d. Each has a row in
+`open-items.md`, and each waits for Stjepan's decision.
+
 What was already known before the preparation:
 
 - **Hosting is open**, in design section 11, and carries one constraint from section 16: the built
@@ -572,7 +581,7 @@ elsewhere. Roughly 30 hours a week at the top end.
 | 6. Authentication | 10–15 h | |
 | **Backend total** | **60–95 h** | |
 | 7. Frontend | 60–100+ h | Learning React, TypeScript and SASS while building every screen |
-| 8. Deployment | 20–34 h | From its preparation: 8c, the server, is the widest — a server, DNS and certificates each work in minutes or eat an evening. The four features decided on 2026-11-21 are on top, estimated when each is prepared |
+| 8. Deployment | 20–34 h | From its preparation: 8c, the server, is the widest — a server, DNS and certificates each work in minutes or eat an evening. The four features decided on 2026-11-21 are on top, estimated when each is prepared. 8a was estimated again when specified, at 10–14 h against the preparation's 8–12, and CI, once an optional 8e, is now inside 8c |
 
 **These estimates are a stuck-detector, not a deadline.** Their only job is to signal when something
 has gone wrong. If step 1 is at hour twenty-five, the problem is not speed — it is that something
@@ -1301,3 +1310,28 @@ in the open items and in the reference.
 type check failed because `web/node_modules` had no dnd-kit, though the lock file names it, while a
 clean install of the same commit passed. `npm ci` in `web/` is the cure. It is slice 7d's laptop
 lesson from the other side.
+
+**Before slice 8a — a review.** 2026-11-25, of `main` at `98b040b`, at Stjepan's request, in
+[`pre-deployment-review.md`](./pre-deployment-review.md). Every doc and file was read, and run:
+- both suites, 464 tests at the root against the container and 207 in `web/`;
+- both type checks, `web/`'s build, and `npm audit` in both folders;
+- the container's timezone names against Chrome 156's and Node 24's.
+
+All passed, and the audit found only `dependency-advisories`. Nineteen items, each with a row in
+`open-items.md`:
+- `browser-offers-zones-postgres-lacks` reopened, since it blocks registering;
+- five for 8a's limits, before they are built;
+- invites that reveal accounts, security headers, and a line of words;
+- nine for the server, in 8b to 8d;
+- and the delete-mode banner, added to `today-throws-for-a-zone-the-browser-lacks`.
+
+Three passages in design section 17 gained dated notes, and `step-8a.md` a note on what waits for
+Stjepan.
+
+*Learned:* that a browser's name for a zone can be older than the zone. Chrome answers
+`Asia/Calcutta` for a computer set to `Asia/Kolkata`, and the image's Postgres was built without
+Debian's old names. So the gap accepted on 2026-11-12 as a gap in a list was on the path every
+Chrome user in India takes. That a limit counted after the work it guards can be passed by asking
+many times at once, since each request reads the count before any is added. And that a rule
+dropped between a preparation and its decision leaves no trace unless the decision says why: the
+count by visitor alone was recommended, then simply not there.
