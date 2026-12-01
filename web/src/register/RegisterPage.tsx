@@ -2,6 +2,7 @@ import { Form, Link, redirect, useActionData, type ActionFunctionArgs } from "re
 import { api, ApiError } from "../api/client";
 import type { User } from "../api/types";
 import { wordsFor } from "../api/words";
+import { passwordRefusal } from "../account/passwordRules";
 import styles from "../AccountForm.module.scss";
 
 const notAnAddress = "That doesn't look like an email address.";
@@ -12,13 +13,7 @@ function refusalFor(email: string, password: string): string | null {
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
         return notAnAddress;
     }
-    if (password.length < 8 || password.length > 128) {
-        return "A password needs 8 to 128 characters.";
-    }
-    if (password.toLowerCase() === email.toLowerCase()) {
-        return wordsFor("password-is-email");
-    }
-    return null;
+    return passwordRefusal(email, password);
 }
 
 // The browser's own timezone, or undefined: a computer set to a zone too new for the browser's data

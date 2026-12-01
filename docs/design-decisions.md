@@ -891,8 +891,7 @@ to these by name; the numbers are not stable, since resolved items are removed.
 *Resolved 2026-09-27:* how "an assignee must be a current member" is enforced. The answer is in
 section 7, under Assignee.
 
-1. **How the CSV flattens the task/subtask tree.** Tasks and subtasks are a tree; CSV is flat.
-   *(at build time)*
+1. *Resolved 2026-11-30:* how the CSV flattens the task/subtask tree — section 17, as built.
 2. **Rate limiting invites.** Limit how many *distinct* addresses one person can invite in a window,
    to stop the "No email found" response being used to harvest which addresses have accounts.
    *(at build time)*
@@ -1797,6 +1796,21 @@ should be built."
 Claude's, for his review: twenty invites an hour for one person, answering section 12's second
 question with a simple count rather than one of distinct addresses; names up to 100 characters, titles
 200, notes 10,000. *Accepted cost:* text already longer stays, and is refused only when saved again.
+
+**Three of the four features, as built**, 2026-11-30, before the first deploy rather than after it,
+decided by Stjepan that day, with the layout and the logging out below.
+
+- **Export is one row for each task and one for each subtask**, under its task, in the list's order. A
+  `Type` column says which, and a subtask's `Task` column names its parent. *Rejected — one row for a
+  task, its subtasks in one cell:* shorter, and it cannot be sorted or filtered. A cell a spreadsheet
+  would run as a formula starts with an apostrophe.
+- **A new password logs the account's other devices out**, and keeps the one it was changed from. It
+  asks for the current password, with eight guesses in fifteen minutes, counted by account. A login
+  with the old password that overlaps the change gets no session.
+- **A new timezone** is converted from an old name, as registering does. "Today" and every streak
+  follow it at once, the cost section 9 already accepted.
+
+Resetting a password and checking an address wait for email.
 
 ### `purge-schedule` — a timer inside the API
 

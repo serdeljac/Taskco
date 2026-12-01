@@ -11,6 +11,7 @@ export class NotFound extends Error {
 export type RefusalCode =
     | "email-taken"
     | "password-is-email"
+    | "wrong-password"
     | "unknown-timezone"
     | "account-being-deleted"
     | "account-not-reopenable"

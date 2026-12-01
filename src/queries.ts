@@ -178,6 +178,86 @@ export async function getUser(userId: string): Promise<User> {
     return user;
 }
 
+export async function setTimezone(change: { userId: string; timezone: string }): Promise<User> {
+    try {
+        const { rows } = await pool.query<User>(
+            `update users
+            set timezone = $1
+            where id = $2
+            returning ${userColumns}`,
+            [currentZoneName(change.timezone), change.userId]
+        );
+
+        const user = rows[0];
+        if (!user) {
+            throw new NotFound("setTimezone: account not found");
+        }
+        return user;
+    } catch (error) {
+        if ((error as { constraint?: string }).constraint === "users_timezone_known") {
+            throw new Refused("unknown-timezone", "setTimezone: that timezone is not one the server knows");
+        }
+        throw error;
+    }
+}
+
+// The account's other sessions end with the old password: whoever else had it loses their way in. token names the
+// session that stays, the one the change was asked from
+export async function changePassword(change: {
+    userId: string;
+    token: string;
+    currentPassword: string;
+    newPassword: string;
+}): Promise<void> {
+    const { rows } = await pool.query<{ email: string; password_hash: string | null }>(
+        `select email, password_hash from users where id = $1`,
+        [change.userId]
+    );
+
+    const account = rows[0];
+
+    if (!account?.password_hash || !(await verifyPassword(change.currentPassword, account.password_hash))) {
+        throw new Refused("wrong-password", "changePassword: the current password is wrong");
+    }
+
+    refusePasswordThatIsEmail({ email: account.email, password: change.newPassword });
+
+    const passwordHash = await hashPassword(change.newPassword);
+    const client = await pool.connect();
+
+    try {
+        await client.query("begin");
+
+        // Only over the password just checked: of two changes at once, the second finds it already gone
+        const changed = await client.query(
+            `update users
+            set password_hash = $1
+            where id = $2
+            and password_hash = $3
+            and deletion_scheduled_at is null`,
+            [passwordHash, change.userId, account.password_hash]
+        );
+
+        if (changed.rowCount === 0) {
+            throw new Refused("wrong-password", "changePassword: the password or the account changed meanwhile");
+        }
+
+        await client.query(
+            `delete from sessions
+            where user_id = $1
+            and token_hash <> $2`,
+            [change.userId, hashToken(change.token)]
+        );
+
+        await client.query("commit");
+    } catch (error) {
+        await client.query("rollback");
+        throw error;
+    } finally {
+        client.release();
+    }
+}
+
 export async function deleteAccount(userId: string): Promise<{ scheduledFor: Date }> {
     const client = await pool.connect();
 
@@ -316,7 +396,8 @@ function hashToken(token: string): string {
     return createHash("sha256").update(token).digest("hex");
 }
 
-export async function createSession(userId: string): Promise<string> {
+// passwordHash is the hash a login was just checked against: a password changed since gets no session
+export async function createSession(userId: string, passwordHash?: string): Promise<string> {
     const token = randomBytes(32).toString("base64url");
 
     // The lock waits for a deletion of this account to finish. Without it, a login that began just before would leave a
@@ -327,11 +408,17 @@ export async function createSession(userId: string): Promise<string> {
         from users
         where id = $2
         and deletion_scheduled_at is null
+        and ($3::text is null or password_hash = $3)
         for share`,
-        [hashToken(token), userId]
+        [hashToken(token), userId, passwordHash ?? null]
     );
 
     if (created.rowCount === 0) {
+        const account = passwordHash === undefined ? undefined : await getUser(userId);
+
+        if (account?.deletion_scheduled_at === null) {
+            throw new Refused("wrong-password", "createSession: the password has changed");
+        }
         throw new Refused("account-being-deleted", "createSession: account not found, or being deleted");
     }
 
@@ -377,8 +464,16 @@ export async function logIn(attempt: {
         }
     }
 
-    const token = await createSession(found.id);
-    return { token, user: await getUser(found.id) };
+    try {
+        const token = await createSession(found.id, found.password_hash);
+        return { token, user: await getUser(found.id) };
+    } catch (error) {
+        // Changed while this login was being checked, so what was typed is now a wrong password like any other
+        if (error instanceof Refused && error.code === "wrong-password") {
+            return undefined;
+        }
+        throw error;
+    }
 }
 
 export async function findSessionUser(token: string): Promise<string | undefined> {
@@ -744,6 +839,45 @@ export async function purgeDeletedProjects(): Promise<{ purged: number }> {
 /***********************************
     TASKS
 ***********************************/
+
+export type ExportRow = {
+    kind: "task" | "subtask";
+    title: string;
+    task_title: string | null;
+    status: TaskStatus;
+    priority: Priority | null;
+    due_date: string | null;
+    assignee: string | null;
+    notes: string | null;
+};
+
+// Every task, with its subtasks under it, in the list's order. Around the views on purpose, the only read that is: they
+// hide a project being deleted from everyone, and its Lead may export it until it goes. So both deleted_at are here
+export async function exportProject(projectId: string): Promise<ExportRow[]> {
+    const { rows } = await pool.query<ExportRow>(
+        `select i.kind, i.title, i.task_title, i.status, i.priority, i.due_date, u.email as assignee, i.notes
+        from (
+            select 'task' as kind, t.title, null as task_title, t.status, t.priority, t.due_date, t.notes,
+                t.assignee_membership_id, t.position as task_position, t.id as task_id, 0 as position, 0::bigint as id
+            from tasks t
+            where t.project_id = $1
+            and t.deleted_at is null
+            union all
+            select 'subtask', s.title, t.title, s.status, s.priority, s.due_date, s.notes,
+                s.assignee_membership_id, t.position, t.id, s.position, s.id
+            from subtasks s
+            join tasks t on t.id = s.task_id
+            where t.project_id = $1
+            and t.deleted_at is null
+            and s.deleted_at is null
+        ) i
+        left join memberships m on m.id = i.assignee_membership_id
+        left join users u on u.id = m.user_id
+        order by i.task_position, i.task_id, i.kind desc, i.position, i.id`,
+        [projectId]
+    );
+    return rows;
+}
 
 export async function createTask(task: {
     projectId: string;
@@ -1821,7 +1955,7 @@ export async function getStreak(ask: {
 //Anything that sets a password calls this first. Case is ignored, since an email's is; nothing is trimmed
 function refusePasswordThatIsEmail(account: { email: string; password: string }): void {
     if (account.password.toLowerCase() === account.email.toLowerCase()) {
-        throw new Refused("password-is-email", "registerUser: the password cannot be the email");
+        throw new Refused("password-is-email", "the password cannot be the email");
     }
 }
 

@@ -69,7 +69,7 @@ export function ProjectPage() {
     }
 
     if (project.deletion_scheduled_at) {
-        return <BeingDeleted projectName={project.name} scheduledFor={project.deletion_scheduled_at} />;
+        return <BeingDeleted projectId={project.id} projectName={project.name} scheduledFor={project.deletion_scheduled_at} />;
     }
 
 
@@ -142,6 +142,14 @@ export function ProjectPage() {
             {/* Only the Lead hands over, and only to someone already in the project */}
             {project.role === "lead" && members.some((member) => member.role !== "lead") && (
                 <Transfer projectName={project.name} associates={members.filter((member) => member.role !== "lead")} />
+            )}
+            {/* Only the Lead exports. A plain link, not the router's: it is a file to save, not a page */}
+            {project.role === "lead" && (
+                <p>
+                    <a href={`/api/projects/${project.id}/export`} download>
+                        Export CSV
+                    </a>
+                </p>
             )}
             {/* Only the Lead deletes: the API refuses anyone else */}
             {project.role === "lead" && <DeleteProject projectName={project.name} />}

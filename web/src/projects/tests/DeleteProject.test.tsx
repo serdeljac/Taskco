@@ -54,6 +54,20 @@ describe("deleting a project", () => {
         expect(asked(fetch, "POST", "/api/projects/7/deletion")).toBe(true);
     });
 
+    it("offers the Lead an export, which the question mentions", async () => {
+        await showGarden("lead", null);
+
+        expect(screen.getByRole("link", { name: "Export CSV" }).getAttribute("href")).toBe("/api/projects/7/export");
+        await userEvent.click(screen.getByRole("button", { name: "Delete project" }));
+        expect(screen.getByText(/Export its tasks first if you want to keep them\./)).toBeDefined();
+    });
+
+    it("offers an Associate no export", async () => {
+        await showGarden("associate", null);
+
+        expect(screen.queryByRole("link", { name: "Export CSV" })).toBeNull();
+    });
+
     it("deletes at once, and goes to the projects, when the Lead chooses now", async () => {
         const { fetch, router } = await showGarden("lead", null);
 
@@ -90,6 +104,12 @@ describe("a project being deleted", () => {
         expect(screen.queryByRole("button", { name: "Delete project" })).toBeNull();
         expect(asked(fetch, "GET", "/api/projects/7/tasks")).toBe(false);
         expect(asked(fetch, "GET", "/api/projects/7/members")).toBe(false);
+    });
+
+    it("still offers its Lead an export", async () => {
+        await showGarden("lead", "2026-12-19T10:00:00.000Z");
+
+        expect(screen.getByRole("link", { name: "Export CSV" }).getAttribute("href")).toBe("/api/projects/7/export");
     });
 
     it("gives the day in the Lead's own timezone", async () => {

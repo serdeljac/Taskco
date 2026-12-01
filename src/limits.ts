@@ -89,8 +89,9 @@ const loginsByEmail = new Limit({ most: 50, windowMinutes: 60, lockMinutes: 15 }
 export const loginsByVisitor = new Limit({ most: 50, windowMinutes: 60, lockMinutes: 15 });
 const accountsByVisitor = new Limit({ most: 5, windowMinutes: 60 });
 const invitesByUser = new Limit({ most: 20, windowMinutes: 60 });
+const passwordChecksByUser = new Limit({ most: 8, windowMinutes: 15, lockMinutes: 15 });
 
-const all = [loginsByVisitorAndEmail, loginsByEmail, loginsByVisitor, accountsByVisitor, invitesByUser];
+const all = [loginsByVisitorAndEmail, loginsByEmail, loginsByVisitor, accountsByVisitor, invitesByUser, passwordChecksByUser];
 
 // A login, counted as it arrives: counted only once its password was found wrong, a hundred sent at once would all be
 // let in. One that must wait is counted nowhere, or a locked visitor could go on to lock the email for everyone.
@@ -152,6 +153,17 @@ export function startInvite(userId: string, now: number): number {
         invitesByUser.add(userId, now);
     }
     return wait;
+}
+
+// A change of password, which asks for the current one. Someone at a computer left logged in could guess at it here,
+// where the login counts do not look. A right one clears the count
+export function startPasswordCheck(userId: string, now: number): { wait: number; succeeded: () => void } {
+    const wait = passwordChecksByUser.wait(userId, now);
+
+    if (wait === 0) {
+        passwordChecksByUser.add(userId, now);
+    }
+    return { wait, succeeded: () => passwordChecksByUser.clear(userId) };
 }
 
 export function sweepLimits(now: number): void {

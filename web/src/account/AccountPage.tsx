@@ -1,6 +1,9 @@
-import { useLoaderData } from "react-router";
+import { useLoaderData, useRouteLoaderData } from "react-router";
 import { api } from "../api/client";
 import type { Member, Project } from "../api/types";
+import type { accountLoader } from "./AccountLayout";
+import { ChangePassword } from "./ChangePassword";
+import { ChangeTimezone } from "./ChangeTimezone";
 import { HandOver } from "./HandOver";
 import { DeleteAccount } from "./DeleteAccount";
 import styles from "./style/AccountPage.module.scss";
@@ -21,14 +24,23 @@ export async function accountPageLoader() {
     };
 }
 
-// /account: before an account goes, every project it leads is handed to a member, or left to be
+// /account: its timezone and its password, and deleting it. Before an account goes, every project it leads is handed to a member, or left to be
 // deleted with it. Handing over makes the asker an Associate, so the project leaves this list
 export function AccountPage() {
     const { led } = useLoaderData<typeof accountPageLoader>();
+    const account = useRouteLoaderData<typeof accountLoader>("account");
 
     return (
         <>
             <h1>Account</h1>
+            {account && (
+                <section className={styles.settings} aria-label="Settings">
+                    <h2>Timezone</h2>
+                    <ChangeTimezone timezone={account.user.timezone} />
+                    <h2>Password</h2>
+                    <ChangePassword email={account.user.email} />
+                </section>
+            )}
             <h2>Projects you lead</h2>
             {led.length === 0 ? (
                 <p>You lead no projects.</p>

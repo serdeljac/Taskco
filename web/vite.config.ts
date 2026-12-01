@@ -12,6 +12,8 @@ export default defineConfig({
     },
     test: {
         environment: "jsdom",
+        // Longer than the five seconds a test may wait for one thing to appear, in src/testing/setup.ts
+        testTimeout: 20000,
         setupFiles: ["./src/testing/setup.ts"],
         // A fetch a test replaced goes back to the real one before the next test
         unstubGlobals: true,

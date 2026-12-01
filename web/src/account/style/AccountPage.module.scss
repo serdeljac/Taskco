@@ -36,3 +36,26 @@ $refusal: #b00020;
         color: $refusal;
     }
 }
+
+// The timezone and the password: each form's fields one under another
+.settings {
+    form {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: $gap;
+    }
+
+    label {
+        display: flex;
+        flex-direction: column;
+    }
+
+    p {
+        margin: 0;
+    }
+
+    p[role="alert"] {
+        color: $refusal;
+    }
+}

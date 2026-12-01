@@ -6,6 +6,7 @@ const words = new Map<string, string>([
     ["too-many-attempts", "Too many attempts. Try again in 15 minutes."],
     ["too-many-accounts", "Too many new accounts from here. Try again in an hour."],
     ["too-many-invites", "You've sent a lot of invites. Try again in an hour."],
+    ["wrong-password", "That isn't your current password."],
     ["password-is-email", "Your password can't be your email."],
     ["unknown-timezone", "Taskco doesn't know that timezone. Choose yours below."],
     ["unreachable", "Taskco can't be reached. Is the server running?"],

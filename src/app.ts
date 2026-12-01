@@ -49,11 +49,15 @@ import {
     logIn,
     getUser,
     endSession,
+    setTimezone,
+    changePassword,
+    exportProject,
     type ProjectForUser,
 } from "./queries.js";
 import { pool } from "./db.js";
 import { NotFound, Refused } from "./errors.js";
-import { startInvite, startLogin, startRegistration, visitorKey } from "./limits.js";
+import { toCsv } from "./csv.js";
+import { startInvite, startLogin, startPasswordCheck, startRegistration, visitorKey } from "./limits.js";
 
 //Tells TypeScript what res.locals holds. Without this it’s any, which TypeScript never checks.
 //userId and sessionToken are set by "who is asking", for every route below it.
@@ -370,6 +374,34 @@ app.delete("/projects/:projectId/deletion", requireLead, async (req, res) => {
 app.delete("/projects/:projectId", requireLead, async (req, res) => {
     await deleteProjectNow(res.locals.project.id);
     res.status(204).end();
+});
+
+
+const statusWords = { not_started: "Not Started", in_progress: "In Progress", on_hold: "On Hold", completed: "Completed" };
+const priorityWords = { low: "Low", med: "Med", high: "High" };
+
+//The project's tasks as a file. requireLead lets the Lead of a project being deleted through, which is when it matters most
+app.get("/projects/:projectId/export", requireLead, async (req, res) => {
+    const rows = await exportProject(res.locals.project.id);
+
+    const csv = toCsv([
+        ["Type", "Title", "Task", "Status", "Priority", "Due date", "Assigned to", "Notes"],
+        ...rows.map((row) => [
+            row.kind === "task" ? "Task" : "Subtask",
+            row.title,
+            row.task_title,
+            statusWords[row.status],
+            row.priority && priorityWords[row.priority],
+            row.due_date,
+            row.assignee,
+            row.notes,
+        ]),
+    ]);
+
+    //Characters a file's name cannot hold, on one system or another
+    res.attachment(`${res.locals.project.name.replace(/[\\/:*?"<>|\x00-\x1f]/g, "-")}.csv`);
+    res.set("Cache-Control", "no-store");
+    res.type("text/csv").send(csv);
 });
 
 
@@ -859,6 +891,49 @@ app.post("/account/deletion", async (req, res) => {
 app.get("/account", async (req, res) => {
     const user = await getUser(res.locals.userId);
     res.json({ user });
+});
+
+const newTimezone = z.strictObject({
+    timezone: z.string().min(1).max(100),
+});
+
+app.put("/account/timezone", async (req, res) => {
+    const body = newTimezone.safeParse(req.body);
+
+    if (!body.success) {
+        res.status(400).json({ error: "The request body is not valid", code: "invalid-body", issues: body.error.issues });
+        return;
+    }
+
+    const user = await setTimezone({ userId: res.locals.userId, timezone: body.data.timezone });
+    res.json({ user });
+});
+
+const newPassword = z.strictObject({
+    currentPassword: z.string().max(128),
+    newPassword: z.string().min(8).max(128),
+});
+
+//A wrong current password is 409, not 401: the asker is logged in, and a 401 would send them to the login page
+app.put("/account/password", async (req, res) => {
+    const body = newPassword.safeParse(req.body);
+
+    if (!body.success) {
+        res.status(400).json({ error: "The request body is not valid", code: "invalid-body", issues: body.error.issues });
+        return;
+    }
+
+    const check = startPasswordCheck(res.locals.userId, Date.now());
+
+    if (check.wait > 0) {
+        res.set("Retry-After", String(check.wait));
+        res.status(429).json({ error: "Too many attempts. Try again later", code: "too-many-attempts" });
+        return;
+    }
+
+    await changePassword({ userId: res.locals.userId, token: res.locals.sessionToken, ...body.data });
+    check.succeeded();
+    res.status(204).end();
 });
 
 //Logging out ends this session only; the account's sessions on other devices go on. The browser is told to forget the cookie

@@ -22,7 +22,7 @@ export async function waitForLocks(count: number): Promise<void> {
 
 // Runs a test while one row is locked, and lets the row go whatever happens
 export async function whileHolding(
-    table: "projects" | "memberships",
+    table: "users" | "projects" | "memberships",
     id: string,
     test: (release: () => Promise<void>) => Promise<void>
 ): Promise<void> {

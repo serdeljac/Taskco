@@ -2784,7 +2784,8 @@ Built 2026-11-30. Why each is as it is: design section 17.
 | `src/server.ts` | The process: reads the settings, listens, logs a lost database connection, purges at start and every 24 hours, sweeps the limits every minute, and stops cleanly on `SIGTERM` or `SIGINT` |
 | `src/settings.ts` | `HOST`, `PORT`, `TRUST_PROXY` and `WEB_DIST` from the environment. A number that is not one stops the server |
 | `src/site.ts` | The outer server: the API under `/api`, then a built file, then the page, then a JSON 404 |
-| `src/limits.ts` | The five counts, in memory. `startLogin`, `startRegistration` and `startInvite` are what the routes call |
+| `src/limits.ts` | The six counts, in memory. `startLogin`, `startRegistration`, `startInvite` and `startPasswordCheck` are what the routes call |
+| `src/csv.ts` | Rows to a CSV file, safe to open in a spreadsheet |
 | `src/timezones.ts` | Old zone names browsers give, and the names Postgres knows them by |
 | `src/guard.ts` | Which databases the tests, and the seed, may empty |
 | `src/testing/locks.ts` | Puts two functions side by side at an exact moment, for tests of races |
@@ -2795,6 +2796,9 @@ Built 2026-11-30. Why each is as it is: design section 17.
 | `GET /health` | 200 `{ ok: true }`, without logging in, once the database answers |
 | `POST /sessions` | also 429 `too-many-attempts`, with `Retry-After` in seconds |
 | `POST /projects/:projectId/invites` | also 429 `too-many-invites`, with `Retry-After` |
+| `PUT /account/timezone` | 200 `{ user }`; 409 `unknown-timezone` |
+| `PUT /account/password` | 204; 409 `wrong-password` or `password-is-email`; 429 `too-many-attempts` |
+| `GET /projects/:projectId/export` | the Lead: a CSV file |
 | `POST /users` | also 409 `password-is-email`, and 429 `too-many-accounts` with `Retry-After` |
 
 - **Anything that sets a password** calls `refusePasswordThatIsEmail` first.

@@ -29,6 +29,7 @@ export function DeleteProject({ projectName }: { projectName: string }) {
         <fetcher.Form method="post" onSubmit={() => setAsking(false)} className={styles.deleteProject}>
             <p role="alert">
                 Delete {projectName}? In 30 days it is gone, and until then you can undo it. Delete now, and it is gone at once.
+                Export its tasks first if you want to keep them.
             </p>
             <button type="submit" name="intent" value="delete-later">
                 Delete in 30 days
