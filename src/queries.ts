@@ -130,6 +130,8 @@ export async function registerUser(account: {
     password: string;
     timezone: string;
 }): Promise<User> {
+    refusePasswordThatIsEmail(account);
+
     const passwordHash = await hashPassword(account.password);
 
     try {
@@ -406,6 +408,20 @@ export async function purgeExpiredSessions(): Promise<{ purged: number }> {
     return { purged: rows.length };
 }
 
+
+
+/***********************************
+    PURGE
+***********************************/
+
+// Everything past its date. Projects come first: an account waits for the projects it leads to go
+export async function purgeAll(): Promise<{ projects: number; accounts: number; sessions: number }> {
+    const projects = await purgeDeletedProjects();
+    const accounts = await purgeDeletedAccounts();
+    const sessions = await purgeExpiredSessions();
+
+    return { projects: projects.purged, accounts: accounts.purged, sessions: sessions.purged };
+}
 
 
 /***********************************
@@ -1800,6 +1816,13 @@ export async function getStreak(ask: {
 /***********************************
     HELPER FUNCTIONS
 ***********************************/
+
+//Anything that sets a password calls this first. Case is ignored, since an email's is; nothing is trimmed
+function refusePasswordThatIsEmail(account: { email: string; password: string }): void {
+    if (account.password.toLowerCase() === account.email.toLowerCase()) {
+        throw new Refused("password-is-email", "registerUser: the password cannot be the email");
+    }
+}
 
 //The other half of the subtask date rule: not before the asker's today, a calendar day in their own timezone, from
 //user_today. Checked when a date is set, never continuously, so a subtask going overdue stays savable. It needs the

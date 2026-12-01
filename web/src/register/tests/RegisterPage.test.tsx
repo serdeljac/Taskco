@@ -82,6 +82,23 @@ describe("/register", () => {
         expect(sentAnything(fetch)).toBe(false);
     });
 
+    it("refuses a password that is the email, whatever its case, before anything is sent", async () => {
+        const { fetch } = showRegister();
+
+        await register("new@example.com", "NEW@example.com");
+
+        expect(await screen.findByText("Your password can't be your email.")).toBeDefined();
+        expect(sentAnything(fetch)).toBe(false);
+    });
+
+    it("says there were too many new accounts in Taskco's words", async () => {
+        showRegister({ "POST /users": [429, { error: "refused", code: "too-many-accounts" }] });
+
+        await register("new@example.com", "taskco-demo");
+
+        expect(await screen.findByText("Too many new accounts from here. Try again in an hour.")).toBeDefined();
+    });
+
     it("sends what was typed with the browser's own timezone, asking nothing about it, and lands on /", async () => {
         pinBrowser("Europe/Zagreb");
         const session = { loggedIn: false };

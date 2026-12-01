@@ -44,6 +44,8 @@ so Docker Desktop must be running, and the container started.
 | `docker compose exec db psql -U taskco_app -d taskco_test -c "select * from memberships"` | What the last test left behind |
 | `npm run seed` | Empties **taskco_dev** and fills it with a demo project, tasks and subtasks. It empties whatever database `DATABASE_URL` names, and checks nothing — `seed-has-no-guard` |
 | `npm run purge` | Deletes every project in **taskco_dev** past its deletion date, with everything under it, then every account past its date that no longer leads a project |
+| `npm run build` | Compiles the API into `dist/`, without the tests |
+| `npm start` | Runs the compiled API. `WEB_DIST=web/dist` makes it serve the built pages too |
 | `npm run dev` | Starts the server on `http://127.0.0.1:3000/api` against **taskco_dev**, and restarts it whenever a file changes. `Ctrl+C` stops it |
 | `curl.exe -c cookies.txt --json '{"email":"lead@example.com","password":"taskco-demo"}' http://127.0.0.1:3000/api/sessions` | Logs in to the running server as the seeded Lead, and saves the session cookie in `cookies.txt`. Run it in a second terminal |
 | `curl.exe -b cookies.txt http://127.0.0.1:3000/api/projects` | Asks as whoever `cookies.txt` is logged in as. Any `GET` in the endpoint tables works the same way |
@@ -788,7 +790,9 @@ This is *at most one*. *At least one* cannot be a constraint, and lives in `remo
   built, must demote the outgoing Lead before promoting the new one, inside one transaction. Promote
   first and this index refuses it.
 
-## `src/testing/guard.ts`
+## `src/guard.ts`
+
+*Moved 2026-11-30, in 8a, from `src/testing`:* the seed needs it, and `src/testing` stays out of the build.
 
 ```ts
 export function isTestDatabase(url: string): boolean {
@@ -1583,7 +1587,7 @@ section 15. Code blocks in this section are a snapshot of 2026-10-22.
 ## `src/app.ts` — logging in, and who is asking
 
 ```ts
-const sessionCookie = "taskco_session";
+const sessionCookie = "__Host-taskco_session";
 
 const sessionCookieOptions = { httpOnly: true, secure: true, sameSite: "strict", path: "/" } as const;
 
@@ -1733,7 +1737,7 @@ again to reopen it, and a session from before the deletion — "a lost laptop" �
 
 ```ts
 export async function cookieFor(user: { id: string }): Promise<string> {
-    return `taskco_session=${await createSession(user.id)}`;
+    return `__Host-taskco_session=${await createSession(user.id)}`;
 }
 ```
 
@@ -2770,6 +2774,30 @@ project you still lead go with it" for one project: `one-project-go-with-it`, fi
 **Closed:** `account-deletion-list-not-built`.
 
 ---
+
+# Step 8a — ready to leave this machine
+
+Built 2026-11-30. Why each is as it is: design section 17.
+
+| File | What it does |
+|---|---|
+| `src/server.ts` | The process: reads the settings, listens, logs a lost database connection, purges at start and every 24 hours, sweeps the limits every minute, and stops cleanly on `SIGTERM` or `SIGINT` |
+| `src/settings.ts` | `HOST`, `PORT`, `TRUST_PROXY` and `WEB_DIST` from the environment. A number that is not one stops the server |
+| `src/site.ts` | The outer server: the API under `/api`, then a built file, then the page, then a JSON 404 |
+| `src/limits.ts` | The four counts, in memory. `startLogin` and `startRegistration` are what the routes call |
+| `src/guard.ts` | Which databases the tests, and the seed, may empty |
+| `src/testing/locks.ts` | Puts two functions side by side at an exact moment, for tests of races |
+| `tsconfig.build.json` | What `npm run build` compiles |
+
+| Endpoint | Answers |
+|---|---|
+| `GET /health` | 200 `{ ok: true }`, without logging in, once the database answers |
+| `POST /sessions` | also 429 `too-many-attempts`, with `Retry-After` in seconds |
+| `POST /users` | also 409 `password-is-email`, and 429 `too-many-accounts` with `Retry-After` |
+
+- **Anything that sets a password** calls `refusePasswordThatIsEmail` first.
+- **Every count is cleared before every test**, in `src/testing/setup.ts`.
+- **`npm run dev` purges `taskco_dev`** each time it starts, since the timer runs wherever the API does.
 
 # Appendix — current schema
 

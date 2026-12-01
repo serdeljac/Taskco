@@ -1,6 +1,6 @@
 import { config } from "dotenv";
 import path from "node:path";
-import { isTestDatabase } from "./guard.js";
+import { isTestDatabase } from "../guard.js";
 
 config({
     path: path.join(import.meta.dirname, "..", "..", ".env.test"),

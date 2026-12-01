@@ -253,6 +253,16 @@ describe("users", () => {
         ).rejects.toMatchObject({ message: "registerUser: that timezone is not one the server knows" });
     });
 
+    it("refuses a password that is the email, whatever its case, and makes no account", async () => {
+        //TEST
+        await expect(
+            registerUser({ email: "Ana@Example.com", password: "aNA@example.com", timezone: "Europe/Zagreb" })
+        ).rejects.toMatchObject({ code: "password-is-email" });
+
+        const { rows } = await pool.query("select id from users");
+        expect(rows).toHaveLength(0);
+    });
+
     it("finds an account by its id", async () => {
         //CREATE
         const ana = await createUser("ana@example.com", "Europe/Zagreb");

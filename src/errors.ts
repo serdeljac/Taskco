@@ -10,6 +10,7 @@ export class NotFound extends Error {
 // not a line of code, so one reason refused in several places has one code. Codes never change once a screen uses them
 export type RefusalCode =
     | "email-taken"
+    | "password-is-email"
     | "unknown-timezone"
     | "account-being-deleted"
     | "account-not-reopenable"

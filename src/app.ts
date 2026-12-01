@@ -51,7 +51,9 @@ import {
     endSession,
     type ProjectForUser,
 } from "./queries.js";
+import { pool } from "./db.js";
 import { NotFound, Refused } from "./errors.js";
+import { startLogin, startRegistration, visitorKey } from "./limits.js";
 
 //Tells TypeScript what res.locals holds. Without this it’s any, which TypeScript never checks.
 //userId and sessionToken are set by "who is asking", for every route below it.
@@ -109,10 +111,11 @@ app.use(express.json({ reviver: refuseNul }));
 ***********************************/
 
 //The cookie that carries a session's token. The browser sends it back on every request to this server
-const sessionCookie = "taskco_session";
+const sessionCookie = "__Host-taskco_session";
 
 //HttpOnly: page scripts cannot read it. Secure: it travels only over HTTPS, which browsers also allow localhost.
-//SameSite=Strict: a request another site starts never carries it
+//SameSite=Strict: a request another site starts never carries it. The name's __Host- makes a browser refuse the cookie
+//unless it is Secure, for the whole site and for this host alone, so a sibling subdomain cannot set one in its place
 const sessionCookieOptions = { httpOnly: true, secure: true, sameSite: "strict", path: "/" } as const;
 
 //Lasts as long as the session it carries: thirty days. A browser keeps one cookie of this name, so the session the
@@ -127,7 +130,7 @@ async function replaceSessionCookie(req: Request, res: Response, token: string):
     res.cookie(sessionCookie, token, { ...sessionCookieOptions, maxAge: 30 * 24 * 60 * 60 * 1000 });
 }
 
-//The value of one cookie in a Cookie header, which holds them all: "theme=dark; taskco_session=abc"
+//The value of one cookie in a Cookie header, which holds them all: "theme=dark; __Host-taskco_session=abc"
 function readCookie(req: Request, name: string): string | undefined {
     for (const pair of (req.get("Cookie") ?? "").split(";")) {
         const [key, ...value] = pair.trim().split("=");
@@ -143,13 +146,27 @@ const newAccount = z.strictObject({
     timezone: z.string().min(1).max(100),
 });
 
-//The two routes anyone may use, logged in or not. They sit above "who is asking", so it never runs for them.
+//For whatever watches the server, which has no account: 200 while the API and its database both answer
+app.get("/health", async (req, res) => {
+    await pool.query("select 1");
+    res.json({ ok: true });
+});
+
+//The routes anyone may use, logged in or not. They sit above "who is asking", so it never runs for them.
 //Registering logs the new account in at once
 app.post("/users", async (req, res) => {
     const body = newAccount.safeParse(req.body);
 
     if (!body.success) {
         res.status(400).json({ error: "The request body is not valid", code: "invalid-body", issues: body.error.issues });
+        return;
+    }
+
+    const wait = startRegistration(visitorKey(req.ip), Date.now());
+
+    if (wait > 0) {
+        res.set("Retry-After", String(wait));
+        res.status(429).json({ error: "Too many new accounts from here. Try again later", code: "too-many-accounts" });
         return;
     }
 
@@ -173,7 +190,27 @@ app.post("/sessions", async (req, res) => {
         return;
     }
 
-    const session = await logIn(body.data);
+    //Counted before the password is checked, so guesses sent all at once are counted too
+    const login = startLogin({ visitor: visitorKey(req.ip), email: body.data.email }, Date.now());
+
+    if (login.wait > 0) {
+        res.set("Retry-After", String(login.wait));
+        res.status(429).json({ error: "Too many attempts. Try again later", code: "too-many-attempts" });
+        return;
+    }
+
+    let session: Awaited<ReturnType<typeof logIn>>;
+
+    try {
+        session = await logIn(body.data);
+    } catch (error) {
+        login.abandoned();
+        throw error;
+    }
+
+    if (session) {
+        login.succeeded();
+    }
 
     if (!session) {
         res.status(401).json({ error: "The email or password is wrong", code: "wrong-email-or-password" });

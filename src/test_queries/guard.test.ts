@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { isTestDatabase } from "../testing/guard.js";
+import { isDevDatabase, isTestDatabase } from "../guard.js";
 
 describe("isTestDatabase", () => {
     it("accepts a database named taskco_test", () => {
@@ -14,5 +14,16 @@ describe("isTestDatabase", () => {
         expect(
             isTestDatabase("postgresql://taskco_app:pw@localhost:5432/taskco_dev?application_name=_test")
         ).toBe(false);
+    });
+});
+
+
+describe("isDevDatabase", () => {
+    it("accepts a database named taskco_dev", () => {
+        expect(isDevDatabase("postgresql://taskco_app:pw@localhost:5433/taskco_dev")).toBe(true);
+    });
+
+    it.each(["taskco_test", "taskco", "taskco?application_name=_dev"])("refuses %s", (name) => {
+        expect(isDevDatabase(`postgresql://taskco_app:pw@localhost:5433/${name}`)).toBe(false);
     });
 });

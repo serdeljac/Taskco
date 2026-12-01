@@ -3,6 +3,9 @@
 const words = new Map<string, string>([
     ["wrong-email-or-password", "The email or password is wrong."],
     ["email-taken", "An account already uses that email. Log in instead?"],
+    ["too-many-attempts", "Too many attempts. Try again in 15 minutes."],
+    ["too-many-accounts", "Too many new accounts from here. Try again in an hour."],
+    ["password-is-email", "Your password can't be your email."],
     ["unknown-timezone", "Your browser's timezone isn't one Taskco knows."],
     ["unreachable", "Taskco can't be reached. Is the server running?"],
     ["subtask-due-after-task", "A subtask can't be due after its task."],

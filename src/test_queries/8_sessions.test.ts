@@ -14,6 +14,7 @@ import {
     findSessionUser,
     endSession,
     purgeExpiredSessions,
+    purgeAll,
 } from "../queries.js";
 
 
@@ -233,6 +234,26 @@ describe("sessions", () => {
         const left = await pool.query("select token_hash from sessions");
         expect(left.rows).toHaveLength(1);
         expect(await findSessionUser(live)).toBe(registered.id);
+    });
+
+    it("purges a project, then the account that led it, then a session, in one run", async () => {
+        //CREATE
+        const ana = await registerAna();
+        const ben = await createUser("ben@example.com", "Europe/Zagreb");
+        await createProject("Website", ana.id);
+        await createSession(ben.id);
+        await deleteAccount(ana.id);
+        await pool.query("update users set deletion_scheduled_at = now() - interval '1 day' where id = $1", [ana.id]);
+        await pool.query("update projects set deletion_scheduled_at = now() - interval '1 day'");
+        await pool.query(
+            "update sessions set created_at = now() - interval '31 days', expires_at = now() - interval '1 day'"
+        );
+
+        //TEST
+        expect(await purgeAll()).toEqual({ projects: 1, accounts: 1, sessions: 1 });
+
+        const left = await pool.query("select id from users");
+        expect(left.rows).toEqual([{ id: ben.id }]);
     });
 
     it("gives no session to a login that overlaps the account's deletion", async () => {

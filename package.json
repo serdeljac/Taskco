@@ -13,7 +13,9 @@
     "test": "vitest run",
     "seed": "tsx src/seed.ts",
     "purge": "tsx src/purge.ts",
-    "dev": "tsx watch src/server.ts"
+    "dev": "tsx watch src/server.ts",
+    "build": "tsc -p tsconfig.build.json",
+    "start": "node dist/server.js"
   },
   "repository": {
     "type": "git",
@@ -25,7 +27,7 @@
   "type": "module",
   "private": true,
   "engines": {
-    "node": ">=24.7.0"
+    "node": ">=24.15.0"
   },
   "bugs": {
     "url": "https://github.com/serdeljac/Taskco/issues"

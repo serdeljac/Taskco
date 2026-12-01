@@ -1741,6 +1741,19 @@ that is harmless.
 *Rejected — `express-rate-limit`:* the usual choice, but two counts and a lock that refuses even the
 right password need more configuration than its examples show, and it hides the idea.
 
+**As built in 8a**, 2026-11-30. Four details the decisions left open:
+
+- **A login that must wait is counted nowhere.** Otherwise one locked visitor could go on guessing
+  until the email's own count reached fifty, and lock its owner out.
+- **A window starts at its first attempt**, and the count starts again when it ends. *Accepted cost:*
+  seven late in one window and seven early in the next are fourteen in under fifteen minutes.
+- **A login the server could not check** — the database was down — is taken back from all three.
+- **An email is counted by what Postgres's `lower()` makes of it**, `emailKey`, so a spelling with İ
+  for i is the same email.
+
+Registering past the limit answers `too-many-accounts`, not `too-many-attempts` as decided below: a
+code names one reason. Decided 2026-11-30, by Stjepan, with a timer that sweeps old counts.
+
 **New accounts: five per visitor per hour**, decided by Stjepan the same day, as recommended.
 `POST /users` counts by the visitor's address, in the same hand-written way, and the sixth within an
 hour is refused with `too-many-attempts`. It stops a program filling the database, and slows anyone

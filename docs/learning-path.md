@@ -44,7 +44,8 @@ what the code still assumes about this machine; [`open-items.md`](./open-items.m
 Deployment. **Then step 8, deployment**, below: prepared on 2026-11-20, its questions decided by
 2026-11-21, and slice 8a specified on 2026-11-21 in [`step-8a.md`](./step-8a.md). **A review on
 2026-11-25**, before 8a's first line, is in [`pre-deployment-review.md`](./pre-deployment-review.md):
-it changes 8a's limits, and waits for Stjepan's decisions. 8a is not built.
+it changes 8a's limits. **8a is built**, 2026-11-30, by Claude, on branch `step-8a`. Next: the small
+safety fixes, then 8b.
 
 **Alongside step 7: Docker, part 1** — Postgres in a container — is **built**, on branch
 `step-docker`, 2026-11-12 to 2026-11-14, as specified in [`step-docker.md`](./step-docker.md).
@@ -1340,3 +1341,16 @@ Chrome user in India takes. That a limit counted after the work it guards can be
 many times at once, since each request reads the count before any is added. And that a rule
 dropped between a preparation and its decision leaves no trace unless the decision says why: the
 count by visitor alone was recommended, then simply not there.
+
+**Slice 8a — ready to leave this machine.** 2026-11-30, on branch `step-8a`, written by Claude. All
+of P1 to P13, and the review's two choices Stjepan took that day: a timer that sweeps old counts, and
+two codes rather than one. 527 tests at the root and 210 in `web/`, in order and, at the root,
+shuffled; both type checks and both builds. The built app was run in a browser against
+`taskco_test`. Twenty-one lines were broken on purpose, one at a time. A test caught twenty; the
+other turned out to do nothing, and was removed.
+
+*Learned:* that a check can pass for the wrong reason. The first time the twenty-one were broken,
+every one was "caught", because the copy had no packages and every run failed. A check of the tests
+needs a run that passes first. And that Postgres's `lower()` turns two letters outside ASCII, İ and the
+Kelvin sign, into plain ones, so one address has many spellings. Counted by spelling, the limit by
+email could have been walked around.

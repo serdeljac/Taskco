@@ -1,5 +1,6 @@
 import "dotenv/config";
 import { pool } from "./db.js";
+import { isDevDatabase } from "./guard.js";
 import {
     registerUser,
     createProject,
@@ -10,6 +11,11 @@ import {
     setTaskStatus,
     setTaskPriority,
 } from "./queries.js";
+
+// Before anything is emptied: whatever DATABASE_URL names, only a development database may be
+if (!isDevDatabase(process.env.DATABASE_URL ?? "")) {
+    throw new Error("Refusing to seed: DATABASE_URL must name a database ending in _dev");
+}
 
 await pool.query(
     "truncate table subtasks, tasks, memberships, projects, users restart identity cascade"

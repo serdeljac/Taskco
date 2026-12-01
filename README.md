@@ -2,7 +2,7 @@
 
 A multi-user task manager for people who share projects. Each project has one Lead, who plans the work, and Associates, who update it. Tasks have subtasks, due dates, priorities, notes and an assignee, and the Lead drags them into order. Beside the projects, each person has private daily routines with streaks. I built it to learn backend engineering: I made the engineering decisions and logged the reasoning. Claude Code supplied the code. I typed, tested and committed it, except for most of the HTTP layer, the login code and parts of the front end, which it wrote directly ([details](#how-ai-was-used)).
 
-**Status:** in progress, deployment next. Every flow with an API endpoint has a screen. Not built yet: login rate limits, changing or resetting a password, email verification, CSV export and changing your timezone. [docs/open-items.md](docs/open-items.md) tracks every known gap.
+**Status:** in progress, deployment next. Every flow with an API endpoint has a screen. Not built yet: changing or resetting a password, email verification, CSV export and changing your timezone. [docs/open-items.md](docs/open-items.md) tracks every known gap.
 
 ## Stack
 
@@ -11,9 +11,9 @@ A multi-user task manager for people who share projects. Each project has one Le
 | Front end | React 19, TypeScript, React Router 8 (data mode), dnd-kit, Sass modules, Vite |
 | API | Node.js, Express 5, TypeScript, Zod, `pg` with raw SQL |
 | Database | PostgreSQL 18 in Docker Compose: 9 tables, 23 migrations |
-| Tests | Vitest, Supertest, React Testing Library: 682 tests |
+| Tests | Vitest, Supertest, React Testing Library: 737 tests |
 
-The API has 44 endpoints.
+The API has 45 endpoints.
 
 ## Technical decisions
 
@@ -27,7 +27,7 @@ Every decision, with the alternatives it beat and what it costs, is in [docs/des
 
 ## Run it
 
-You need Node 24.7 or newer and Docker.
+You need Node 24.15 or newer and Docker.
 
 1. Copy `.env.example` to `.env` and choose two passwords. The one in `DATABASE_URL` must match `TASKCO_APP_PASSWORD`.
 2. Create `.env.test` with the same `DATABASE_URL`, ending in `taskco_test` instead of `taskco_dev`.
@@ -59,7 +59,7 @@ npm test
 npm run typecheck
 ```
 
-Run both commands in the root and again in `web/`. The root has 475 tests, which run against a real PostgreSQL and refuse any database whose name does not end in `_test`. `web/` has 207 component and unit tests, which need no database.
+Run both commands in the root and again in `web/`. The root has 527 tests, which run against a real PostgreSQL and refuse any database whose name does not end in `_test`. `web/` has 210 component and unit tests, which need no database.
 
 ## How AI was used
 

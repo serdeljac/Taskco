@@ -34,6 +34,21 @@ describe("/login", () => {
         expect(screen.getByLabelText("Email")).toHaveProperty("value", "lead@example.com");
     });
 
+    it("says there were too many attempts in Taskco's words", async () => {
+        standInApi({
+            "GET /account": notLoggedIn,
+            "POST /sessions": [429, { error: "Too many attempts", code: "too-many-attempts" }],
+        });
+        const router = createMemoryRouter(routes, { initialEntries: ["/login"] });
+        render(<RouterProvider router={router} />);
+
+        await userEvent.type(await screen.findByLabelText("Email"), "lead@example.com");
+        await userEvent.type(screen.getByLabelText("Password"), "taskco-demo");
+        await userEvent.click(screen.getByRole("button", { name: "Log in" }));
+
+        expect(await screen.findByText("Too many attempts. Try again in 15 minutes.")).toBeDefined();
+    });
+
     it("asks the API with what was typed, and leaves /login once it says yes", async () => {
         const session = { loggedIn: false };
         const fetch = standInApi({

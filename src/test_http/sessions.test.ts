@@ -1,6 +1,7 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, onTestFinished, vi } from "vitest";
 import request from "supertest";
 import { app } from "../app.js";
+import { pool } from "../db.js";
 import { createUser, createProject, createSession, endSession, registerUser, deleteAccount } from "../queries.js";
 import { cookieFor } from "../testing/session.js";
 
@@ -10,9 +11,9 @@ function cookiesFrom(response: request.Response): string[] {
     return ([] as string[]).concat(response.get("Set-Cookie") ?? []);
 }
 
-//The session cookie a response set, as the pair a browser sends back: "taskco_session=…"
+//The session cookie a response set, as the pair a browser sends back: "__Host-taskco_session=…"
 function sessionFrom(response: request.Response): string | undefined {
-    return cookiesFrom(response).find((c) => c.startsWith("taskco_session=") && !c.startsWith("taskco_session=;"))?.split(";")[0];
+    return cookiesFrom(response).find((c) => c.startsWith("__Host-taskco_session=") && !c.startsWith("__Host-taskco_session=;"))?.split(";")[0];
 }
 
 //Ana registers with a password, as POST /users would
@@ -58,7 +59,7 @@ describe("who is asking", () => {
         //TEST
         const response = await request(app)
             .get("/projects")
-            .set("Cookie", `taskco_session=${token}`);
+            .set("Cookie", `__Host-taskco_session=${token}`);
 
         expect(response.status).toBe(401);
     });
@@ -67,7 +68,7 @@ describe("who is asking", () => {
         //TEST
         const response = await request(app)
             .get("/projects")
-            .set("Cookie", "taskco_session=made-up-token");
+            .set("Cookie", "__Host-taskco_session=made-up-token");
 
         expect(response.status).toBe(401);
     });
@@ -110,7 +111,7 @@ describe("POST /users", () => {
             .post("/users")
             .send({ email: "ana@example.com", password: "correct horse battery", timezone: "Europe/Zagreb" });
 
-        const cookie = cookiesFrom(response).find((c) => c.startsWith("taskco_session="));
+        const cookie = cookiesFrom(response).find((c) => c.startsWith("__Host-taskco_session="));
         expect(cookie).toContain("HttpOnly");
         expect(cookie).toContain("Secure");
         expect(cookie).toContain("SameSite=Strict");
@@ -157,6 +158,46 @@ describe("POST /users", () => {
             .send({ email: "ana at example", password: "correct horse battery", timezone: "Europe/Zagreb" });
 
         expect(response.status).toBe(400);
+    });
+
+    it("answers 409 for a password that is the email, and sets no cookie", async () => {
+        //TEST
+        const response = await request(app)
+            .post("/users")
+            .send({ email: "ana@example.com", password: "ANA@example.com", timezone: "Europe/Zagreb" });
+
+        expect(response.status).toBe(409);
+        expect(response.body.code).toBe("password-is-email");
+        expect(cookiesFrom(response)).toEqual([]);
+    });
+
+    it("answers the sixth new account from one visitor within an hour with 429, and makes none", async () => {
+        //CREATE
+        await createUser("taken@example.com", "Europe/Zagreb");
+        const register = (email: string) =>
+            request(app).post("/users").send({ email, password: "correct horse battery", timezone: "Europe/Zagreb" });
+
+        //TEST
+        //A refused one counts too, or asking would say which emails have accounts as often as anyone liked
+        for (let i = 0; i < 4; i++) expect((await register(`person${i}@example.com`)).status).toBe(201);
+        expect((await register("taken@example.com")).status).toBe(409);
+
+        const response = await register("sixth@example.com");
+        expect(response.status).toBe(429);
+        expect(response.body.code).toBe("too-many-accounts");
+        expect(Number(response.get("Retry-After"))).toBeGreaterThan(3500);
+        expect(Number(response.get("Retry-After"))).toBeLessThanOrEqual(3600);
+
+        const { rows } = await pool.query("select id from users where email = 'sixth@example.com'");
+        expect(rows).toHaveLength(0);
+    });
+
+    it("counts no account whose body is refused", async () => {
+        //TEST
+        for (let i = 0; i < 6; i++) {
+            const response = await request(app).post("/users").send({ email: "ana@example.com", password: "short" });
+            expect(response.status).toBe(400);
+        }
     });
 
     it("ends the session whose cookie the new account's replaces", async () => {
@@ -267,6 +308,73 @@ describe("POST /sessions", () => {
         expect(withOld.status).toBe(200);
     });
 
+    //A login from the one visitor Supertest always is
+    function attempt(password: string, email = "ana@example.com") {
+        return request(app).post("/sessions").send({ email, password });
+    }
+
+    it("checks eight wrong passwords sent at once, and answers the ninth 429", async () => {
+        //CREATE
+        await registerAna();
+
+        //TEST
+        const responses = await Promise.all(Array.from({ length: 9 }, (_, i) => attempt(`wrong password ${i}`)));
+
+        const statuses = responses.map((response) => response.status).sort();
+        expect(statuses).toEqual([401, 401, 401, 401, 401, 401, 401, 401, 429]);
+    });
+
+    it("refuses the right password too once locked, says how long to wait, and sets no cookie", async () => {
+        //CREATE
+        await registerAna();
+        for (let i = 0; i < 8; i++) await attempt(`wrong password ${i}`);
+
+        //TEST
+        const response = await attempt("correct horse battery");
+
+        expect(response.status).toBe(429);
+        expect(response.body).toEqual({ error: "Too many attempts. Try again later", code: "too-many-attempts" });
+        expect(Number(response.get("Retry-After"))).toBeGreaterThan(880);
+        expect(Number(response.get("Retry-After"))).toBeLessThanOrEqual(900);
+        expect(cookiesFrom(response)).toEqual([]);
+    });
+
+    it("locks an email nobody has in the same way", async () => {
+        //TEST
+        for (let i = 0; i < 8; i++) expect((await attempt("wrong password", "nobody@example.com")).status).toBe(401);
+
+        const response = await attempt("wrong password", "nobody@example.com");
+        expect(response.body.code).toBe("too-many-attempts");
+    });
+
+    it("starts the count again after a right password", async () => {
+        //CREATE
+        await registerAna();
+        for (let i = 0; i < 7; i++) await attempt("wrong password");
+
+        //TEST
+        expect((await attempt("correct horse battery")).status).toBe(201);
+        for (let i = 0; i < 8; i++) expect((await attempt("wrong password")).status).toBe(401);
+        expect((await attempt("wrong password")).status).toBe(429);
+    });
+
+    it("counts no attempt the server failed to check", async () => {
+        //CREATE
+        await registerAna();
+        const failing = vi.spyOn(pool, "query").mockImplementation(() => Promise.reject(new Error("no database")));
+        const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+        onTestFinished(() => {
+            failing.mockRestore();
+            logged.mockRestore();
+        });
+
+        for (let i = 0; i < 9; i++) expect((await attempt("correct horse battery")).status).toBe(500);
+        failing.mockRestore();
+
+        //TEST
+        expect((await attempt("correct horse battery")).status).toBe(201);
+    });
+
     it("refuses a body with a field it did not ask for", async () => {
         //CREATE
         await registerAna();
@@ -293,7 +401,7 @@ describe("DELETE /sessions/current", () => {
             .set("Cookie", cookie);
 
         expect(response.status).toBe(204);
-        expect(cookiesFrom(response).join()).toContain("taskco_session=;");
+        expect(cookiesFrom(response).join()).toContain("__Host-taskco_session=;");
 
         const after = await request(app).get("/projects").set("Cookie", cookie);
         expect(after.status).toBe(401);
