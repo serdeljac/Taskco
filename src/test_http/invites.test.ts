@@ -3,6 +3,7 @@ import request from "supertest";
 import { app } from "../app.js";
 import { cookieFor } from "../testing/session.js";
 import { pool } from "../db.js";
+import { startInvite } from "../limits.js";
 import { createUser, createProject, createInvite, addMember, listInvitesForUser, listProjectsForUser, deleteProject } from "../queries.js";
 
 
@@ -305,5 +306,43 @@ describe("DELETE /invites/:inviteId", () => {
         const response = await request(app).delete("/invites/1");
 
         expect(response.status).toBe(401);
+    });
+});
+
+
+describe("POST /projects/:projectId/invites, how often", () => {
+    it("answers the twenty-first from one person within an hour with 429, whichever of their projects", async () => {
+        //CREATE
+        const ana = await createUser("ana@example.com", "Europe/Zagreb");
+        const cookie = await cookieFor(ana);
+        const first = await createProject("Website", ana.id);
+        const second = await createProject("Garden", ana.id);
+        const invite = (projectId: string, email: string) =>
+            request(app).post(`/projects/${projectId}/invites`).set("Cookie", cookie).send({ email });
+
+        //TEST
+        //Nobody has these addresses: asking about one counts, or it would say who has an account as often as anyone liked
+        for (let i = 0; i < 20; i++) expect((await invite(first.id, `p${i}@example.com`)).status).toBe(409);
+
+        const response = await invite(second.id, "one-more@example.com");
+        expect(response.status).toBe(429);
+        expect(response.body.code).toBe("too-many-invites");
+        expect(Number(response.get("Retry-After"))).toBeGreaterThan(3500);
+    });
+
+    it("counts each person apart", async () => {
+        //CREATE
+        const ana = await createUser("ana@example.com", "Europe/Zagreb");
+        const ben = await createUser("ben@example.com", "Europe/Zagreb");
+        const bens = await createProject("Garden", ben.id);
+        for (let i = 0; i < 20; i++) startInvite(ana.id, Date.now());
+
+        //TEST
+        const response = await request(app)
+            .post(`/projects/${bens.id}/invites`)
+            .set("Cookie", await cookieFor(ben))
+            .send({ email: "ana@example.com" });
+
+        expect(response.status).toBe(201);
     });
 });

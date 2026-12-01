@@ -45,7 +45,7 @@ export function NewTask() {
         <Form method="post" onSubmit={create} className={styles.newTask}>
             <label>
                 Title
-                <input name="title" autoFocus value={title} onChange={(event) => setTitle(event.target.value)} />
+                <input name="title" maxLength={200} autoFocus value={title} onChange={(event) => setTitle(event.target.value)} />
             </label>
             <label>
                 Due date

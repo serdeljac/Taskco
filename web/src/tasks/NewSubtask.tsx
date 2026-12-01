@@ -56,7 +56,7 @@ export function NewSubtask({ maxDate }: Props) {
             <input type="hidden" name="intent" value="new-subtask" />
             <label>
                 Subtask title
-                <input name="title" autoFocus value={title} onChange={(event) => setTitle(event.target.value)} />
+                <input name="title" maxLength={200} autoFocus value={title} onChange={(event) => setTitle(event.target.value)} />
             </label>
             <label>
                 Subtask due date

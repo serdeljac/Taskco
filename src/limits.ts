@@ -83,13 +83,14 @@ export class Limit {
     }
 }
 
-// Design section 17's four counts
+// Design section 17's counts
 const loginsByVisitorAndEmail = new Limit({ most: 8, windowMinutes: 15, lockMinutes: 15 });
 const loginsByEmail = new Limit({ most: 50, windowMinutes: 60, lockMinutes: 15 });
 export const loginsByVisitor = new Limit({ most: 50, windowMinutes: 60, lockMinutes: 15 });
 const accountsByVisitor = new Limit({ most: 5, windowMinutes: 60 });
+const invitesByUser = new Limit({ most: 20, windowMinutes: 60 });
 
-const all = [loginsByVisitorAndEmail, loginsByEmail, loginsByVisitor, accountsByVisitor];
+const all = [loginsByVisitorAndEmail, loginsByEmail, loginsByVisitor, accountsByVisitor, invitesByUser];
 
 // A login, counted as it arrives: counted only once its password was found wrong, a hundred sent at once would all be
 // let in. One that must wait is counted nowhere, or a locked visitor could go on to lock the email for everyone.
@@ -138,6 +139,17 @@ export function startRegistration(visitor: string, now: number): number {
 
     if (wait === 0) {
         accountsByVisitor.add(visitor, now);
+    }
+    return wait;
+}
+
+// An invite, counted by who sends it, across all their projects and whether or not it can be made: "no account has that
+// address" is an answer too. The seconds to wait, or 0
+export function startInvite(userId: string, now: number): number {
+    const wait = invitesByUser.wait(userId, now);
+
+    if (wait === 0) {
+        invitesByUser.add(userId, now);
     }
     return wait;
 }

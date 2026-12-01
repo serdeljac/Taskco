@@ -53,7 +53,7 @@ export function NewProject({ names }: Props) {
         <Form method="post" onSubmit={create} className={styles.newProject}>
             <label>
                 Name
-                <input name="name" autoFocus value={name} onChange={(event) => setName(event.target.value)} />
+                <input name="name" maxLength={100} autoFocus value={name} onChange={(event) => setName(event.target.value)} />
             </label>
             {taken && <p role="status">You already have a project called {taken}.</p>}
             {refusal && <p role="alert">{refusal}</p>}

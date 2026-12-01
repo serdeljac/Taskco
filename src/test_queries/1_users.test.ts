@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { pool } from "../db.js";
+import { currentZoneNames } from "../timezones.js";
 import { verifyPassword } from "../passwords.js";
 import {
     createUser,
@@ -261,6 +262,25 @@ describe("users", () => {
 
         const { rows } = await pool.query("select id from users");
         expect(rows).toHaveLength(0);
+    });
+
+    it.each([
+        ["Asia/Calcutta", "Asia/Kolkata"],
+        ["Europe/Kiev", "Europe/Kyiv"],
+        ["Asia/Saigon", "Asia/Ho_Chi_Minh"],
+    ])("registers with %s, an old name a browser gives, as %s", async (given, current) => {
+        //TEST
+        const user = await registerUser({ email: "ana@example.com", password: "correct horse battery", timezone: given });
+
+        expect(user.timezone).toBe(current);
+    });
+
+    it("turns every old name into one Postgres knows", async () => {
+        //TEST
+        const { rows } = await pool.query<{ name: string }>("select name from pg_timezone_names");
+        const known = new Set(rows.map((row) => row.name));
+
+        expect([...currentZoneNames.values()].filter((name) => !known.has(name))).toEqual([]);
     });
 
     it("finds an account by its id", async () => {

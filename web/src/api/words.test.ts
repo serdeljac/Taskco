@@ -7,6 +7,10 @@ describe("wordsFor", () => {
         expect(wordsFor("unreachable")).toBe("Taskco can't be reached. Is the server running?");
     });
 
+    it("says too many invites in its own words", () => {
+        expect(wordsFor("too-many-invites")).toBe("You've sent a lot of invites. Try again in an hour.");
+    });
+
     it("says a subtask's three refusals in its own words", () => {
         expect(wordsFor("subtask-due-after-task")).toBe("A subtask can't be due after its task.");
         expect(wordsFor("subtask-due-before-today")).toBe("A subtask can't be due before today.");

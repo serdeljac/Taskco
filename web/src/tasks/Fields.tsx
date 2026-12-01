@@ -102,7 +102,7 @@ export function Fields({ item, members, isLead, dueDateLimits }: Props) {
             <dt>Notes</dt>
             <dd>
                 <notesFetcher.Form method="put">
-                    <textarea name="notes" aria-label="Notes" placeholder="No notes" defaultValue={item.notes ?? ""} />
+                    <textarea name="notes" maxLength={10000} aria-label="Notes" placeholder="No notes" defaultValue={item.notes ?? ""} />
                     <button type="submit">Save notes</button>
                 </notesFetcher.Form>
                 {notesFetcher.data?.refusal && <p role="alert">{notesFetcher.data.refusal}</p>}

@@ -28,23 +28,27 @@ function namedTimezone(): string | undefined {
 }
 
 // A guess from the clock, chosen already when the person is asked: 480 minutes behind UTC is
-// Etc/GMT+8, the sign reversed as the timezone database writes it. Only a guess: the same data that
+// Etc/GMT+8, the sign reversed as the timezone database writes it. A clock on the half hour has no such
+// name, so nothing is guessed. Only a guess: the same data that
 // cannot name the zone can get the clock wrong too, an hour behind on this machine
 function clockGuess(): { zone: string; words: string } {
     const hours = new Date().getTimezoneOffset() / 60;
+    if (!Number.isInteger(hours)) {
+        return { zone: "", words: "Choose a timezone" };
+    }
     return {
         zone: `Etc/GMT${hours < 0 ? "-" : "+"}${Math.abs(hours)}`,
         words: `UTC${hours > 0 ? "-" : "+"}${Math.abs(hours)} (a guess from this computer's clock)`,
     };
 }
 
-// Shown only when the browser names no zone: every zone it knows, with the clock's guess first
+// Shown when the browser names no zone, or one the API doesn't know: every zone it knows, with the clock's guess first
 function TimezoneField() {
     const guess = clockGuess();
 
     return (
         <>
-            <p>Your browser doesn't say which timezone you're in, so choose yours.</p>
+            {namedTimezone() === undefined && <p>Your browser doesn't say which timezone you're in, so choose yours.</p>}
             <label>
                 Timezone
                 <select name="timezone" defaultValue={guess.zone}>
@@ -65,20 +69,26 @@ export async function registerAction({ request }: ActionFunctionArgs) {
     const email = String(form.get("email"));
     const password = String(form.get("password"));
 
-    const refusal = refusalFor(email, password);
+    // Asked once, it goes on being asked until the account is made
+    const askTimezone = form.has("timezone");
+    const timezone = askTimezone ? String(form.get("timezone")) : (namedTimezone() ?? "");
+
+    const refusal = refusalFor(email, password) ?? (timezone === "" ? "Choose your timezone." : null);
     if (refusal) {
-        return { refusal };
+        return { refusal, askTimezone };
     }
 
     try {
-        // The browser's zone, or the one chosen from the list. Registering logs the new account in at once
-        const timezone = namedTimezone() ?? String(form.get("timezone"));
+        // Registering logs the new account in at once
         await api<{ user: User }>("POST", "/users", { email, password, timezone });
     } catch (error) {
         if (error instanceof ApiError) {
             // The password passed the API's own rules above, and there is always a timezone to send,
             // so a body the API refuses has an address its stricter rule does not take
-            return { refusal: error.code === "invalid-body" ? notAnAddress : wordsFor(error.code) };
+            return {
+                refusal: error.code === "invalid-body" ? notAnAddress : wordsFor(error.code),
+                askTimezone: askTimezone || error.code === "unknown-timezone",
+            };
         }
         throw error;
     }
@@ -103,7 +113,7 @@ export function RegisterPage() {
                     Password
                     <input type="password" name="password" autoComplete="new-password" />
                 </label>
-                {namedTimezone() === undefined && <TimezoneField />}
+                {(namedTimezone() === undefined || answer?.askTimezone) && <TimezoneField />}
                 <button type="submit">Register</button>
             </Form>
             <p>

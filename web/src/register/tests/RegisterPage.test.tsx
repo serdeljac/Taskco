@@ -147,7 +147,6 @@ describe("/register", () => {
 
     it.each([
         ["email-taken", "An account already uses that email. Log in instead?"],
-        ["unknown-timezone", "Your browser's timezone isn't one Taskco knows."],
     ])("says the API's %s in Taskco's words, and keeps the email", async (code, words) => {
         showRegister({ "POST /users": [409, { error: "refused", code }] });
 
@@ -155,6 +154,29 @@ describe("/register", () => {
 
         expect(await screen.findByText(words)).toBeDefined();
         expect(screen.getByLabelText("Email")).toHaveProperty("value", "new@example.com");
+    });
+
+    it("asks for the timezone when the API doesn't know the browser's, and sends the one chosen", async () => {
+        pinBrowser("Mars/Olympus");
+        const { fetch } = showRegister({ "POST /users": [409, { error: "refused", code: "unknown-timezone" }] });
+
+        await register("new@example.com", "taskco-demo");
+        await userEvent.selectOptions(await screen.findByLabelText("Timezone"), "Europe/Zagreb");
+        await userEvent.click(screen.getByRole("button", { name: "Register" }));
+
+        await waitFor(() => expect(fetch.mock.calls.filter(([, init]) => init?.method === "POST")).toHaveLength(2));
+        const last = fetch.mock.calls.filter(([, init]) => init?.method === "POST")[1];
+        expect(JSON.parse(String(last?.[1]?.body)).timezone).toBe("Europe/Zagreb");
+    });
+
+    it("guesses nothing from a clock on the half hour, and refuses until a timezone is chosen", async () => {
+        pinBrowser(undefined, -330);
+        const { fetch } = showRegister();
+
+        await register("new@example.com", "taskco-demo");
+
+        expect(await screen.findByText("Choose your timezone.")).toBeDefined();
+        expect(sentAnything(fetch)).toBe(false);
     });
 
     it("says an address the API's stricter rule refuses doesn't look like one", async () => {

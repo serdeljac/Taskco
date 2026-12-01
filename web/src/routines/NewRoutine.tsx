@@ -39,7 +39,7 @@ export function NewRoutine() {
             <h2>New routine</h2>
             <label>
                 Name
-                <input name="name" />
+                <input name="name" maxLength={100} />
             </label>
             <fieldset>
                 <legend>Days</legend>

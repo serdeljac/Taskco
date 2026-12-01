@@ -1793,6 +1793,11 @@ should be built."
   sends the same credentials, from GitHub's secrets. Opening Taskco means deleting the lock from
   the Caddyfile.
 
+**Invites and lengths**, built 2026-11-30, after Stjepan asked for the safety fixes. The numbers are
+Claude's, for his review: twenty invites an hour for one person, answering section 12's second
+question with a simple count rather than one of distinct addresses; names up to 100 characters, titles
+200, notes 10,000. *Accepted cost:* text already longer stays, and is refused only when saved again.
+
 ### `purge-schedule` — a timer inside the API
 
 Decided 2026-11-21, by Stjepan, as recommended. The API runs `purgeDeletedProjects`,

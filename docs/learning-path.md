@@ -44,8 +44,8 @@ what the code still assumes about this machine; [`open-items.md`](./open-items.m
 Deployment. **Then step 8, deployment**, below: prepared on 2026-11-20, its questions decided by
 2026-11-21, and slice 8a specified on 2026-11-21 in [`step-8a.md`](./step-8a.md). **A review on
 2026-11-25**, before 8a's first line, is in [`pre-deployment-review.md`](./pre-deployment-review.md):
-it changes 8a's limits. **8a is built**, 2026-11-30, by Claude, on branch `step-8a`. Next: the small
-safety fixes, then 8b.
+it changes 8a's limits. **8a is built**, 2026-11-30, by Claude, on branch `step-8a`. The small
+safety fixes follow it there. Next: the features that need no email, then 8b.
 
 **Alongside step 7: Docker, part 1** — Postgres in a container — is **built**, on branch
 `step-docker`, 2026-11-12 to 2026-11-14, as specified in [`step-docker.md`](./step-docker.md).
@@ -1354,3 +1354,6 @@ every one was "caught", because the copy had no packages and every run failed. A
 needs a run that passes first. And that Postgres's `lower()` turns two letters outside ASCII, İ and the
 Kelvin sign, into plain ones, so one address has many spellings. Counted by spelling, the limit by
 email could have been walked around.
+
+**The safety fixes.** 2026-11-30, after 8a, on `step-8a`: old timezone names, the invite limit, and
+lengths. 535 tests at the root and 212 in `web/`.

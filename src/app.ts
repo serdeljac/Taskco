@@ -53,7 +53,7 @@ import {
 } from "./queries.js";
 import { pool } from "./db.js";
 import { NotFound, Refused } from "./errors.js";
-import { startLogin, startRegistration, visitorKey } from "./limits.js";
+import { startInvite, startLogin, startRegistration, visitorKey } from "./limits.js";
 
 //Tells TypeScript what res.locals holds. Without this it’s any, which TypeScript never checks.
 //userId and sessionToken are set by "who is asking", for every route below it.
@@ -316,8 +316,13 @@ app.get("/projects", async (req, res) => {
     res.json({ projects });
 });
 
+//How long text may be. The web pages' fields stop at the same lengths
+const name = z.string().trim().min(1).max(100);
+const title = z.string().trim().min(1).max(200);
+const notes = z.string().max(10_000);
+
 const newProject = z.strictObject({
-    name: z.string().trim().min(1),
+    name,
 });
 
 app.post("/projects", async (req, res) => {
@@ -334,7 +339,7 @@ app.post("/projects", async (req, res) => {
 
 //A new name, by the same rule as a new project's: trimmed, and not blank
 const projectName = z.strictObject({
-    name: z.string().trim().min(1),
+    name,
 });
 
 app.put("/projects/:projectId/name", requireLead, async (req, res) => {
@@ -438,6 +443,14 @@ app.post("/projects/:projectId/invites", requireLead, async (req, res) => {
         return;
     }
 
+    const wait = startInvite(res.locals.userId, Date.now());
+
+    if (wait > 0) {
+        res.set("Retry-After", String(wait));
+        res.status(429).json({ error: "Too many invites. Try again later", code: "too-many-invites" });
+        return;
+    }
+
     const invite = await createInvite({
         projectId: res.locals.project.id,
         email: body.data.email,
@@ -472,7 +485,7 @@ app.get("/projects/:projectId/tasks", requireMember, async (req, res) => {
 const day = z.iso.date().refine((date) => !date.startsWith("0000"), { message: "There is no year 0000" });
 
 const newTask = z.strictObject({
-    title: z.string().trim().min(1),
+    title,
     dueDate: day.optional(),
 });
 
@@ -528,7 +541,7 @@ app.put("/tasks/:taskId/priority", requireLead, async (req, res) => {
 
 //Blank notes are stored as empty, by setTaskNotes, so "no notes" has one spelling
 const taskNotes = z.strictObject({
-    notes: z.string().nullable(),
+    notes: notes.nullable(),
 });
 
 app.put("/tasks/:taskId/notes", requireMember, async (req, res) => {
@@ -545,7 +558,7 @@ app.put("/tasks/:taskId/notes", requireMember, async (req, res) => {
 
 //A new title, by the same rule as a new task's: trimmed, and not blank
 const taskTitle = z.strictObject({
-    title: z.string().trim().min(1),
+    title,
 });
 
 app.put("/tasks/:taskId/title", requireLead, async (req, res) => {
@@ -787,7 +800,7 @@ app.get("/routines", async (req, res) => {
 });
 
 const newRoutine = z.strictObject({
-    name: z.string().trim().min(1),
+    name,
     weekdays: z
         .array(z.number().int().min(1).max(7))
         .min(1)

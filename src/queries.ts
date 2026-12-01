@@ -3,6 +3,7 @@ import type { PoolClient } from "pg";
 import { createHash, randomBytes } from "node:crypto";
 import { countStreak } from "./streak.js";
 import { NotFound, Refused } from "./errors.js";
+import { currentZoneName } from "./timezones.js";
 import { hashPassword, verifyPassword, hashForNobody } from "./passwords.js";
 
 export type User = {
@@ -139,7 +140,7 @@ export async function registerUser(account: {
             `insert into users (email, timezone, password_hash)
             values ($1, $2, $3)
             returning ${userColumns}`,
-            [account.email, account.timezone, passwordHash]
+            [account.email, currentZoneName(account.timezone), passwordHash]
         );
 
         const user = rows[0];

@@ -33,7 +33,7 @@ export function Rename({ field, label, current, blankWords }: Props) {
         <fetcher.Form method="put" onSubmit={save} className={styles.rename}>
             <label>
                 {label}
-                <input name={field} defaultValue={current} />
+                <input name={field} maxLength={field === "name" ? 100 : 200} defaultValue={current} />
             </label>
             <button type="submit">Save {label.toLowerCase()}</button>
             {shown && <p role="alert">{shown}</p>}
